@@ -6,6 +6,9 @@ from mlab import P, Plugin
 class Importance(Plugin):
     name = "特徴量の重要度（並べ替え法）"
     category = "evaluate"
+    outputs = [   # 実行すると結果タブに出るもの（実行前の案内に表示）
+        "特徴量ごとの重要度（シャッフルしたときの誤差の悪化量）",
+    ]
     modifies = False
     summary = "特徴量を 1 列ずつシャッフルして、誤差がどれだけ悪くなるかで重要度を測る。どのモデルにも使える。"
     how = "検証データで、ある列の値だけをランダムに並べ替えて予測し直す。誤差が大きく悪化する列ほど、モデルがその列に頼っている。"

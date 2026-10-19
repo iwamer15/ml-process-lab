@@ -68,7 +68,9 @@ class SpecIn(BaseModel):
 
 class PredictIn(BaseModel):
     model_file: str
-    sample_path: str
+    sample_path: str = ""      # サンプルのフォルダか結果 CSV（root と name を使う場合は空）
+    root: str = ""             # データのフォルダ（データセットの組み立てどおりに STL を使う）
+    name: str = ""             # そのフォルダのサンプル名
     out_dir: str = ""
 
 
@@ -349,7 +351,7 @@ def output_dirs():
 @app.post("/api/predict")
 def predict(body: PredictIn):
     try:
-        return RP.predict(body.model_file, body.sample_path, body.out_dir)
+        return RP.predict(body.model_file, body.sample_path, body.out_dir, body.root, body.name)
     except (ValueError, OSError, KeyError) as e:
         bad(str(e))
 

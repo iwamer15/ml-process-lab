@@ -24,6 +24,7 @@ export interface PluginDef {
   single: boolean
   kind: 'column' | 'plain'
   file: string
+  outputs: string[]        // 実行すると結果タブに出るもの（実行前の案内）
 }
 
 export interface Category { key: string; label: string; desc: string }

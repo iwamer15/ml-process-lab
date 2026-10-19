@@ -113,3 +113,16 @@
 .modelTable th { text-align: left; background: #f1f5f9; padding: 5px 8px; font-weight: 600; }
 .modelTable td { padding: 5px 8px; border-top: 1px solid #f1f5f9; cursor: pointer; }
 .modelSel td { background: #eff6ff; }
+
+/* ── 実行前の案内（components/pipeline/StepPreview.tsx） ── */
+.preview { display: flex; flex-direction: column; gap: 12px; }
+.previewReason { font-size: 13px; color: var(--muted); }
+.previewBox { background: white; border: 1px solid var(--border); border-radius: 8px; padding: 12px 16px; display: flex; flex-direction: column; gap: 8px; }
+.previewBox h3 { font-size: 13.5px; }
+.previewList { margin: 0; padding-left: 1.3em; font-size: 13px; line-height: 1.8; }
+.previewFacts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; font-size: 13px; margin: 0; }
+.previewFacts dt { color: var(--muted); }
+.previewFacts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.warnText { color: #92400e; font-size: 12.5px; }
+.primaryLight { background: var(--primary) !important; border-color: var(--primary) !important; color: white !important; font-weight: 600; }
+.previewBox > button { align-self: flex-start; }   /* ボタンを横いっぱいに伸ばさない */

@@ -7,6 +7,11 @@ from mlab.replay import save_model
 class SaveModel(Plugin):
     name = "モデルを保存"
     category = "evaluate"
+    outputs = [   # 実行すると結果タブに出るもの（実行前の案内に表示）
+        "保存したファイルとモデル名",
+        "保存した手順の一覧",
+        "「モデル・予測」画面で予測に使える",
+    ]
     modifies = False
     summary = "学習済みモデルを、前処理・特徴量・標準化などの手順ごと data/models/ に保存する。"
     how = ("読込の設定・前処理と特徴量の手順・fit 済みの標準化／正規化・モデルを 1 ファイル（.joblib）にまとめる。\n"

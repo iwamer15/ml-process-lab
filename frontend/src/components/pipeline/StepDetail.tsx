@@ -14,6 +14,7 @@ import { DETAIL_TABS, STATUS_LABEL, type DetailTab } from '../../constants'
 import type { Catalog, PluginDef, StepConfig, StepState } from '../../types'
 import type { LiveField } from '../../useRun'
 import { DemoBox } from './DemoBox'
+import { StepPreview } from './StepPreview'
 import s from '../../App.module.css'
 
 interface Props {
@@ -30,9 +31,10 @@ interface Props {
   datasets: { path: string; samples: number }[]
   targetCols: string[]                        // 目的変数の候補（読込フォルダの CSV の列）
   onDemo: (samples: number, points: number) => Promise<void>
+  onRunUpTo: () => void                       // このステップまで実行
 }
 
-export function StepDetail({ cfg, def, st, tab, setTab, runId, running, catalog, liveField, onParam, datasets, targetCols, onDemo }: Props) {
+export function StepDetail({ cfg, def, st, tab, setTab, runId, running, catalog, liveField, onParam, datasets, targetCols, onDemo, onRunUpTo }: Props) {
   const catLabel = catalog.categories.find((c) => c.key === def.category)
   const columns = st?.views_in?.cols ?? []
   const live = Object.values(st?.live ?? {})
@@ -61,8 +63,8 @@ export function StepDetail({ cfg, def, st, tab, setTab, runId, running, catalog,
 
       <nav className={s.tabs}>
         {DETAIL_TABS.map(([k, label]) => (
-          <button key={k} className={tab === k ? s.on : ''} onClick={() => setTab(k)}
-            disabled={(k === '3d' && !(isLoad ? root : st?.views_out && runId)) || (k === 'compare' && !canCompare)}>{label}</button>
+          // タブは常に押せる。結果がまだ無いタブでは、理由と「このステップまで実行」を案内する
+          <button key={k} className={tab === k ? s.on : ''} onClick={() => setTab(k)}>{label}</button>
         ))}
       </nav>
 
@@ -78,8 +80,12 @@ export function StepDetail({ cfg, def, st, tab, setTab, runId, running, catalog,
           {live.length > 0 && st?.status === 'running' && <div className={s.liveGrid}>{live.map((it) => <Item key={it.key} it={it} />)}</div>}
           {st?.report
             ? <ReportView report={st.report} />
-            : !st ? <div className={s.placeholder}>▶ 実行すると、ここに結果（グラフ・表）が出ます</div>
-              : st.status === 'skipped' && <div className={s.placeholder}>OFF になっています</div>}
+            : st?.status === 'skipped' ? <div className={s.placeholder}>OFF になっています（左のカードのチェックで ON にできます）</div>
+              : (!st || st.status === 'pending' || st.status === 'blocked' || st.status === 'cancelled') && (
+                <StepPreview def={def} running={running} root={isLoad ? root : undefined}
+                  reason={!st ? 'まだ実行していません。' : st.status === 'blocked' ? '前のステップでエラーが出たため、実行されませんでした。' : st.status === 'cancelled' ? '中断しました。' : '順番を待っています。'}
+                  onRunUpTo={onRunUpTo} onShow3D={isLoad ? () => setTab('3d') : undefined} />
+              )}
           {liveField && st?.status === 'running' && runId && (
             <div className={s.sub}>
               <h3>学習中の予測（リアルタイム）</h3>
@@ -89,6 +95,10 @@ export function StepDetail({ cfg, def, st, tab, setTab, runId, running, catalog,
         </>}
 
         {tab === '3d' && isLoad && <DatasetPreview3D root={root} sample={previewSample} onSample={setPreviewSample} />}
+        {tab === '3d' && !isLoad && !(runId && st?.views_out) && (
+          <StepPreview def={def} running={running} onRunUpTo={onRunUpTo}
+            reason="3D 表示は、このステップを実行したあとに使えます（処理前と処理後のデータを形状の上に表示します）。" />
+        )}
         {tab === '3d' && !isLoad && runId && st?.views_out && (
           <FieldPanel runId={runId} refId={cfg.uid} viewsIn={st.views_in} viewsOut={st.views_out} live={liveField}
             prefer={firstGroup} modifies={def.modifies && !isLoad} />
@@ -104,6 +114,12 @@ export function StepDetail({ cfg, def, st, tab, setTab, runId, running, catalog,
           {def.formula && <div className={s.sub}><h3>数式</h3><Formula tex={def.formula} /></div>}
         </>}
 
+        {tab === 'compare' && !canCompare && (
+          isLoad || def.category === 'evaluate'
+            ? <div className={s.placeholder}>{isLoad ? '読込は比べる相手がないため、比較はありません。' : '評価は、比較の代わりに「モデル比較」の表で複数のモデルを比べられます。'}</div>
+            : <StepPreview def={def} running={running} onRunUpTo={onRunUpTo}
+                reason="比較は、このステップを実行したあとに使えます（同じ入力に別の手法をかけて、結果を横に並べます）。" />
+        )}
         {tab === 'compare' && canCompare && (
           <ComparePanel runId={runId!} uid={cfg.uid} current={def} currentReport={st?.report ?? null}
             candidates={candidates} viewsIn={st?.views_in ?? null} />

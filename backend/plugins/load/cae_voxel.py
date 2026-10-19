@@ -16,6 +16,12 @@ def _names(text):
 class CaeVoxelLoader(Plugin):
     name = "STL＋CAE 結果（ボクセル CSV）"
     category = "load"
+    outputs = [   # 実行すると結果タブに出るもの（実行前の案内に表示）
+        "数値のまとめ（サンプル数・使う点数・元の点数・目的変数・読込時間）",
+        "サンプル一覧の表（元の点数・使う点数・ピッチ・STL の三角形の数・鋳造条件）",
+        "目的変数の分布（ヒストグラム）",
+        "3D タブで CSV の値と STL を重ねて確認（実行前でも見られる）",
+    ]
     single = True
     summary = "データのフォルダから、形状（STL）・CAE 結果（x, y, z, 値…）・鋳造条件を読み込む。"
     how = ("1. フォルダの下の結果 CSV を探し、STL と鋳造条件を対応付ける\n"

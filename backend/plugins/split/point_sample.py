@@ -28,6 +28,10 @@ def choose(y, k, strategy, rng, hi_weight):
 class PointSample(Plugin):
     name = "学習点の抽出"
     category = "split"
+    outputs = [   # 実行すると結果タブに出るもの（実行前の案内に表示）
+        "区分ごとの使う点数 / 全点数",
+        "目的変数の分布（全点 / 選んだ点）",
+    ]
     single = True
     summary = "学習に使う点をサンプルごとに一部だけ選ぶ。精度評価は選ばなかった点も含めて全点で行う。"
     how = ("「分割」のあとに置く。学習サンプルからは学習点数、検証サンプルからは検証点数だけ選び、\n"

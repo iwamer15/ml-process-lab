@@ -48,11 +48,14 @@ export default function App() {
     setPrevStatus(run?.status ?? null)
   }, [run?.status])
 
-  async function doRun() {
+  /** 実行する。upTo を渡すと、そのステップまで（後ろの学習などを待たずに途中の結果を見る） */
+  async function doRun(upTo?: string) {
     setError(null)
+    const i = upTo ? steps.findIndex((x) => x.uid === upTo) : -1
+    const target = i >= 0 ? steps.slice(0, i + 1) : steps   // 並びは分類の順なので、前から切れば手前のステップがそろう
     try {
-      await start(steps)
-      setRunSigs(Object.fromEntries(steps.map((x) => [x.uid, stepSignature(x)])))
+      await start(target)
+      setRunSigs(Object.fromEntries(target.map((x) => [x.uid, stepSignature(x)])))
       setTab('result')
     } catch (e) { setError(errMsg(e)) }
   }
@@ -93,7 +96,7 @@ export default function App() {
           <button className={s.btn} title="plugins/ フォルダを読み直す" onClick={() => pipe.loadCatalog(true)}>プラグイン再読込</button>
           {running
             ? <button className={`${s.btn} ${s.danger}`} onClick={() => run && api.cancel(run.id)}>■ 中断</button>
-            : <button className={`${s.btn} ${s.primary}`} onClick={doRun}>▶ 実行</button>}
+            : <button className={`${s.btn} ${s.primary}`} onClick={() => doRun()}>▶ 実行</button>}
         </div>
       </header>
 
@@ -106,14 +109,14 @@ export default function App() {
         </div>
       )}
 
-      {page === 'models' && <ModelsPage />}
+      {page === 'models' && <ModelsPage root={pipe.root} />}
       {page === 'lib' && (
         <LibraryPage cat={catalog} onReload={() => pipe.loadCatalog(true)}
           onAdd={(key) => { const uid = pipe.add(key); if (uid) { setSelected(uid); setTab('params'); setPage('pipe') } }} />
       )}
       {page === 'pipe' && (
         <PipelinePage pipe={pipe} run={run} liveFields={liveFields} runSigs={runSigs}
-          selected={selected} setSelected={setSelected} tab={tab} setTab={setTab} />
+          selected={selected} setSelected={setSelected} tab={tab} setTab={setTab} onRunUpTo={(uid) => doRun(uid)} />
       )}
 
       {run && (

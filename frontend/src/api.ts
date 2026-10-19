@@ -66,8 +66,9 @@ export const api = {
   },
   models: () => req<SavedModel[]>('/models'),
   outputDirs: () => req<{ path: string; label: string }[]>('/output_dirs'),
-  predict: (model_file: string, sample_path: string, out_dir: string) =>
-    post<PredictResult>('/predict', { model_file, sample_path, out_dir }),
+  /** 予測: sample に root と name を渡すと、データセットの組み立てどおりの STL で予測する */
+  predict: (model_file: string, sample: { path?: string; root?: string; name?: string }, out_dir: string) =>
+    post<PredictResult>('/predict', { model_file, sample_path: sample.path ?? '', root: sample.root ?? '', name: sample.name ?? '', out_dir }),
   recipes: () => req<{ name: string; steps: StepConfig[] }[]>('/recipes'),
   saveRecipe: (name: string, steps: StepConfig[]) => post<{ name: string }>('/recipes', { name, steps }),
   clearCache: () => req<{ freed_mb: number }>('/cache', { method: 'DELETE' }),

@@ -6,6 +6,11 @@ from mlab import P, Plugin, SPLIT_NAMES
 class Split(Plugin):
     name = "学習・検証・テストに分割"
     category = "split"
+    outputs = [   # 実行すると結果タブに出るもの（実行前の案内に表示）
+        "学習・検証・テストの点数",
+        "サンプルの割り当て表",
+        "3D タブで区分を色分け表示",
+    ]
     single = True
     summary = "データを 学習（モデルを作る）・検証（設定を選ぶ）・テスト（最後の確認）に分ける。"
     how = ("・サンプル単位: サンプル（形状・条件）ごとにまとめて振り分ける。未知の形状・条件への当たり具合が分かる\n"

@@ -25,6 +25,7 @@ class MyFeature(Plugin):
     formula = r"h=z-z_{\min}"
     when = "いつ使うか"
     caution = "注意点"
+    outputs = ["作った特徴量の統計表", "目的変数との相関"]   # 実行すると結果タブに出るもの（実行前の案内。省略で分類ごとの既定）
     params = [P("scale", "倍率", "number", 1.0)]
 
     def run(self, frame, p, ctx):

@@ -21,9 +21,10 @@ interface Props {
   setSelected: (uid: string | null) => void
   tab: DetailTab
   setTab: (t: DetailTab | ((t: DetailTab) => DetailTab)) => void
+  onRunUpTo: (uid: string) => void      // 指定したステップまでを実行
 }
 
-export function PipelinePage({ pipe, run, liveFields, runSigs, selected, setSelected, tab, setTab }: Props) {
+export function PipelinePage({ pipe, run, liveFields, runSigs, selected, setSelected, tab, setTab, onRunUpTo }: Props) {
   const { catalog, defs, steps } = pipe
   const [datasets, setDatasets] = useState<{ path: string; samples: number }[]>([])
   const [targetCols, setTargetCols] = useState<string[]>([])
@@ -96,7 +97,7 @@ export function PipelinePage({ pipe, run, liveFields, runSigs, selected, setSele
           <StepDetail cfg={selCfg} def={selDef} st={state.get(selCfg.uid)} tab={tab} setTab={setTab} runId={run?.id}
             running={running} catalog={catalog} liveField={liveFields[selCfg.uid]}
             onParam={(n, v) => pipe.setParam(selCfg.uid, n, v)} datasets={datasets} targetCols={targetCols}
-            onDemo={(n, p) => makeDemo(selCfg.uid, n, p)} />
+            onDemo={(n, p) => makeDemo(selCfg.uid, n, p)} onRunUpTo={() => onRunUpTo(selCfg.uid)} />
         )}
       </main>
     </div>

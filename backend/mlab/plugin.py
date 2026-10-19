@@ -37,6 +37,24 @@ CATEGORIES = [
 ]
 CATEGORY_INDEX = {k: i for i, (k, _, _) in enumerate(CATEGORIES)}
 
+# 実行すると「結果」タブに何が出るか（画面の実行前の案内）。手法ごとに outputs を書けば、そちらが優先
+CATEGORY_OUTPUTS = {
+    "load": ["サンプル一覧の表（点数・ピッチ・STL・鋳造条件）", "目的変数の分布", "読込時間"],
+    "preprocess": ["処理した点の数と割合", "サンプル別の内訳"],
+    "feature": ["作った特徴量の統計表", "目的変数との相関（棒グラフ）", "列ごとの分布と、目的変数との関係の図",
+                "3D タブで、作った特徴量を形状の上に色で表示"],
+    "analysis": ["分析の表とグラフ（データは変えない）"],
+    "split": ["区分ごとの点数"],
+    "standardize": [],   # 列ごとの変換は COLUMN_OUTPUTS
+    "normalize": [],
+    "reduce": ["寄与率と累積寄与率", "主成分の中身（各列の重み）", "主成分の散布図"],
+    "model": ["学習曲線（実行中もリアルタイムに更新）", "学習・検証データの RMSE と学習時間",
+              "学習中の予測を 3D で途中経過表示", "過学習の注意（検証の誤差が離れたとき）"],
+    "evaluate": ["評価の表とグラフ"],
+}
+COLUMN_OUTPUTS = ["fit で求めた値（平均・標準偏差など）の表", "処理前 → 処理後の統計表", "箱ひげ図（処理前 / 処理後）",
+                  "列ごとの前後ヒストグラムと変換カーブ", "散布図（処理前 / 処理後を切り替え）", "3D タブで処理前と処理後を左右に並べて比較"]
+
 
 def P(name: str, label: str, type: str, default: Any, help: str = "", **kw) -> dict:
     """パラメータ定義。type: number / int / bool / select / multiselect / text / path / column / columns"""
@@ -93,6 +111,7 @@ class Plugin:
     caution: str = ""          # 注意点
     params: list[dict] = []
     modifies: bool = True      # データを変えるか（分析系は False）
+    outputs: list[str] = []    # 実行すると結果タブに何が出るか（空なら分類ごとの既定）
     single: bool = False       # パイプラインに 1 つまで
 
     key: str = ""              # 読み込み時に自動で付く（"分類/ファイル名"）
@@ -111,7 +130,9 @@ class Plugin:
         return {"key": self.key, "name": self.name or self.key, "category": self.category,
                 "summary": self.summary, "how": self.how, "formula": self.formula, "when": self.when,
                 "caution": self.caution, "params": self.all_params(), "modifies": self.modifies,
-                "single": self.single, "kind": "column" if isinstance(self, ColumnTransform) else "plain"}
+                "single": self.single, "kind": "column" if isinstance(self, ColumnTransform) else "plain",
+                "outputs": list(self.outputs) or (COLUMN_OUTPUTS if isinstance(self, ColumnTransform)
+                                                  else CATEGORY_OUTPUTS.get(self.category, []))}
 
 
 # ---------------------------------------------------------------------------

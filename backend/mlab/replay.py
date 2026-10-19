@@ -103,10 +103,29 @@ def list_models() -> list[dict]:
     return out
 
 
-def predict(file: str, sample_path: str, out_dir: str = "") -> dict:
+def dataset_sample(root: str, name: str):
+    """データのフォルダのサンプルを、データセットの組み立て（STL の個別指定・ルール）どおりに取り出す。"""
+    from . import dataset_spec as DS
+    from .data import SampleFiles, resolve_root
+    for s in DS.resolve(resolve_root(root)).samples:
+        if s.name == name:
+            return SampleFiles(s.name, s.csv, s.stl, s.conditions)
+    raise ValueError(f"サンプル '{name}' が見つかりません（{root}）")
+
+
+def predict(file: str, sample_path: str = "", out_dir: str = "", root: str = "", name: str = "") -> dict:
+    """保存したモデルで 1 サンプルを予測して CSV に出す。
+
+    サンプルの指定は 2 通り:
+      root + name … データのフォルダのサンプル（STL はデータセットの組み立てどおり）
+      sample_path … サンプルのフォルダ、または結果 CSV のパス（STL は同じフォルダから探す）
+    """
     b = load_model(file)
     t0 = time.perf_counter()
-    f, y = replay(b["source"], b["steps"], b["transforms"], sample_path, require_target=False)
+    sample = dataset_sample(root, name) if root and name else sample_path
+    if not sample:
+        raise ValueError("予測するサンプルを指定してください")
+    f, y = replay(b["source"], b["steps"], b["transforms"], sample, require_target=False)
     pred = predict_raw(f, {"model": b["model"], "features": b["features"]})
     tn = b["target"]
     cols = {"x": f.xyz[:, 0], "y": f.xyz[:, 1], "z": f.xyz[:, 2], f"{tn}_pred": pred}

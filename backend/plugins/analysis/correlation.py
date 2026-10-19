@@ -6,6 +6,11 @@ from mlab import P, Plugin
 class Correlation(Plugin):
     name = "相関行列"
     category = "analysis"
+    outputs = [   # 実行すると結果タブに出るもの（実行前の案内に表示）
+        "相関行列のヒートマップ",
+        "目的変数との相関（棒グラフ）",
+        "よく似た特徴量の組の注意",
+    ]
     modifies = False
     summary = "特徴量どうし・特徴量と目的変数の相関係数を一覧にする。"
     how = "2 つの列の相関係数 r（−1〜1）を全部の組み合わせで計算してヒートマップにする。"
