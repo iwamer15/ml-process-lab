@@ -1,0 +1,71 @@
+# ML Process Lab の構成（保守する人向け）
+
+## フォルダ構成
+
+```
+backend/
+├── server.py              # API サーバ（FastAPI）。画面からの呼び出し口はすべてここ
+├── mlab/                  # コア（プラグインから import する部品）
+│   ├── __init__.py        # プラグインが使う名前（Plugin, ColumnTransform, P, Frame …）
+│   ├── frame.py           # Frame: パイプラインを流れるデータ（行＝ボクセル点 × 列＝特徴量）
+│   ├── plugin.py          # プラグインの親クラス・分類・自動読み込み（ホットリロード）
+│   ├── runner.py          # 実行エンジン（順に実行・キャッシュ・リアルタイム通知・比較・3D 用データ）
+│   ├── report.py          # 結果の表示データ（表・ヒストグラム・箱ひげ図…）を作る道具
+│   ├── data.py            # STL・CSV の読み込み（CSV は .npy キャッシュ）、ボクセル格子
+│   ├── dataset_spec.py    # 結果 CSV と STL の対応付け（surrogate-manager と共通のファイル）
+│   ├── geometry.py        # 形状の計算（距離変換）
+│   ├── featutil.py        # 特徴量プラグイン共通の結果表示
+│   ├── modeling.py        # 学習プラグイン共通（学習曲線・学習中の 3D・元の単位での誤差）
+│   ├── replay.py          # 保存モデルでの予測・全点評価（学習時と同じ処理をかけ直す）
+│   ├── recipes.py         # 既定のレシピ
+│   ├── demo.py            # デモデータの生成
+│   └── __main__.py        # CLI（python -m mlab run / models / predict）
+└── plugins/<分類>/*.py     # 手法（1 ファイル 1 手法）。_template_*.py はひな形
+
+frontend/src/
+├── App.tsx                # 画面の外枠（ヘッダー・ページ切り替え・進捗・ログ）
+├── usePipeline.ts         # パイプラインの組み立て状態（ステップの追加・並べ替え・保存）
+├── useRun.ts              # 実行の状態（WebSocket でリアルタイムに受け取る）
+├── api.ts / types.ts      # API の呼び出しと型（server.py と対応）
+├── constants.ts           # 表示用の定数（状態名・タブ）
+├── pages/                 # PipelinePage / ModelsPage / LibraryPage
+└── components/
+    ├── pipeline/          # StepCard（流れ図のカード）/ StepDetail（右の詳細）/ DemoBox
+    ├── DatasetPanel.tsx   # データセットの組み立て（STL の個別指定・dataset.yml のルール）
+    ├── Charts.tsx         # 結果のグラフ（report.py の種類ごとに描く）
+    ├── FieldPanel.tsx / Cloud3D.tsx   # 3D 表示（処理前後の左右比較・カメラ連動）
+    └── Parts.tsx          # 解説（数式）・設定フォーム・比較・コード表示
+```
+
+## データの流れ
+
+```
+データのフォルダ ──(dataset_spec.py)──▶ サンプル一覧（CSV・STL・条件）
+      │
+      ▼ 読込プラグイン
+   Frame ─▶ 前処理 ─▶ 特徴量 ─▶ 分析 ─▶ 分割 ─▶ 標準化 ─▶ 正規化 ─▶ 次元削減 ─▶ 学習 ─▶ 評価
+             （各ステップは新しい Frame を返す。runner.py が前後の Frame を持つので比較・3D ができる）
+```
+
+- 各ステップの結果は「それまでの設定＋プラグインのファイル更新時刻」のハッシュでキャッシュする（runner.py）。
+  設定を変えたステップ以降だけ計算し直す。
+- 前処理・特徴量の手順は Frame に記録し（meta["replay"]）、保存したモデルでの予測・全点評価で同じ処理をかけ直す（replay.py）。
+- 標準化・正規化は Frame.transforms に記録し、予測値を元の単位に戻すのに使う。
+
+## よくある変更と直す場所
+
+| やりたいこと | 直す場所 |
+|---|---|
+| 手法を増やす | `backend/plugins/<分類>/` にファイルを追加（[PLUGIN_GUIDE.md](PLUGIN_GUIDE.md)） |
+| 分類を増やす・順番を変える | `mlab/plugin.py` の `CATEGORIES`、`frontend/src/index.css` の `--c-<分類>` の色 |
+| 新しいグラフの種類 | `mlab/report.py` に作る関数、`components/Charts.tsx` の `Item` に描き方 |
+| データの置き方・STL の探し方 | `mlab/dataset_spec.py`（**surrogate-manager の `backend/services/dataset_spec.py` にも同じ変更を入れる**） |
+| 既定のパイプライン | `mlab/recipes.py` |
+| API を増やす | `server.py` と `frontend/src/api.ts`・`types.ts` |
+
+## 書き方の決まり
+
+- 画面に出る文言・コメントは日本語。エラーは「何が起きたか・どうすればよいか」を書く。
+- プラグインの `summary / how / formula / when / caution` は画面の解説になるので、学習用に丁寧に書く。
+- データを書き換えるときは Frame を `copy()` してから新しい配列を代入する（元の Frame は前のステップの結果として残すため）。
+- 大きな配列（形状の格子など）はメモリに残さない（8GB の PC で動かすため。`Sample.volume(keep=False)`）。

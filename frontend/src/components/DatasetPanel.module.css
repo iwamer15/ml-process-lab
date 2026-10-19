@@ -1,0 +1,34 @@
+.panel { display: flex; flex-direction: column; gap: 8px; border-top: 1px dashed var(--border); padding-top: 12px; }
+.head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.head h3 { font-size: 14px; }
+.counts { display: flex; gap: 6px; flex-wrap: wrap; font-size: 12px; color: var(--muted); align-items: center; }
+.hint { font-size: 12px; color: var(--muted); }
+.trial { background: #eff6ff; color: #1e40af; border-radius: 6px; padding: 6px 10px; font-size: 12.5px; }
+.error { background: #fee2e2; color: #b91c1c; border-radius: 6px; padding: 6px 10px; font-size: 12.5px; white-space: pre-wrap; }
+.warn { background: #fef3c7; color: #92400e; border-radius: 6px; padding: 6px 10px; font-size: 12.5px; }
+.tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 12.5px; }
+.tools label { display: flex; align-items: center; gap: 4px; }
+.btn { padding: 5px 14px; border: none; border-radius: 6px; background: var(--primary); color: white; font-size: 12.5px; font-weight: 600; }
+.btn:disabled { opacity: 0.45; cursor: default; }
+.btnSm { padding: 4px 10px; border: 1px solid var(--border); border-radius: 6px; background: white; font-size: 12px; }
+.btnSm:disabled { opacity: 0.5; cursor: default; }
+
+.tableWrap { overflow: auto; max-height: 420px; border: 1px solid var(--border); border-radius: 8px; }
+.table { border-collapse: collapse; width: 100%; font-size: 12.5px; }
+.table th { position: sticky; top: 0; background: #f1f5f9; text-align: left; padding: 6px 8px; font-weight: 600; white-space: nowrap; z-index: 1; }
+.table td { padding: 4px 8px; border-top: 1px solid #f1f5f9; vertical-align: middle; }
+.table tr.changed td { background: #fffbeb; }
+.name { font-weight: 600; white-space: nowrap; cursor: help; }
+.path { font-family: ui-monospace, Consolas, monospace; font-size: 11.5px; color: #475569; word-break: break-all; }
+.select { width: 100%; min-width: 220px; max-width: 380px; padding: 3px 4px; border: 1px solid var(--border); border-radius: 5px; font-size: 12px; background: white; }
+
+/* 決まり方のバッジ（色だけに頼らず文字でも示す） */
+.badge { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 999px; white-space: nowrap; border: 1px solid transparent; }
+.src_override { background: #ede9fe; color: #5b21b6; }
+.src_rule { background: #dbeafe; color: #1e40af; }
+.src_default { background: #e2e8f0; color: #334155; }
+.src_missing { background: #fee2e2; color: #b91c1c; }
+
+.rule summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--primary); }
+.rule[open] { display: flex; flex-direction: column; gap: 8px; }
+.editor { width: 100%; font-family: ui-monospace, Consolas, monospace; font-size: 12px; line-height: 1.5; padding: 10px; border: 1px solid var(--border); border-radius: 8px; background: #0f172a; color: #e2e8f0; resize: vertical; }

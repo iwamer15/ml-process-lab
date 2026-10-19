@@ -1,0 +1,11 @@
+__pycache__/
+.venv/
+node_modules/
+frontend/dist/
+.DS_Store
+# データ（キャッシュ・デモ・結果は再生成できる）
+data/.cache/
+data/demo*/
+data/results/
+data/models/
+archive

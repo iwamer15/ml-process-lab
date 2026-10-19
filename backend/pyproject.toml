@@ -1,0 +1,18 @@
+[project]
+name = "ml-process-lab-backend"
+version = "0.1.0"
+description = "機械学習プロセス・ラボ: 前処理〜評価をプラグインで組み替えて可視化するツール"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.30",
+    "numpy>=2.0",
+    "scipy>=1.13",
+    "pandas>=2.2",
+    "scikit-learn>=1.5",
+    "joblib>=1.4",
+    "pyyaml>=6.0",
+]
+
+[tool.uv]
+package = false

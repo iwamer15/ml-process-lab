@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ML Process Lab</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@500;700&family=Noto+Sans+JP:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* 構成: 1カラムの読み物。左に細い「工程の帯」を持つ見出し、表・カード・コードは本文幅に収める */
+:root {
+  --bg: #f5f4f0;
+  --surface: #fdfdfb;
+  --ink: #1e2530;
+  --muted: #5d6673;
+  --line: #e2e0d8;
+  --accent: #2a62c9;        /* Lab */
+  --accent-soft: #dce6f8;
+  --partner: #c85a24;       /* Manager */
+  --partner-soft: #f8e3d7;
+  --code-bg: #1f2633;
+  --code-ink: #e6e9ef;
+  --ok: #1d7a4a;
+  --warn: #9a5b00;
+  --f-display: 'Zen Kaku Gothic New', 'Hiragino Sans', 'Yu Gothic UI', sans-serif;
+  --f-body: 'Noto Sans JP', 'Hiragino Sans', 'Yu Gothic UI', 'Meiryo', sans-serif;
+  --f-mono: 'JetBrains Mono', 'Consolas', 'Menlo', monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #14181f; --surface: #1b212b; --ink: #e9ecf1; --muted: #a3acb9; --line: #2c3442;
+    --accent: #7aa5f0; --accent-soft: #1f2f4d; --partner: #ee9a6c; --partner-soft: #3b261b;
+    --code-bg: #0f131a; --code-ink: #e6e9ef; --ok: #5fc48e; --warn: #e3ac55; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #14181f; --surface: #1b212b; --ink: #e9ecf1; --muted: #a3acb9; --line: #2c3442;
+  --accent: #7aa5f0; --accent-soft: #1f2f4d; --partner: #ee9a6c; --partner-soft: #3b261b;
+  --code-bg: #0f131a; --code-ink: #e6e9ef; --ok: #5fc48e; --warn: #e3ac55; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--ink); font-family: var(--f-body); font-size: 16px; line-height: 1.8; padding-inline: 20px; padding-block: 0 80px; }
+.wrap { max-width: 880px; margin: 0 auto; display: flex; flex-direction: column; gap: 56px; }
+h1, h2, h3 { font-family: var(--f-display); text-wrap: balance; line-height: 1.35; margin: 0; }
+p { margin: 0; }
+a { color: var(--accent); }
+code, .mono { font-family: var(--f-mono); font-size: 0.9em; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+header.hero { padding-block: 56px 8px; display: flex; flex-direction: column; gap: 18px; }
+.eyebrow { font-size: 13px; font-weight: 700; letter-spacing: 0.12em; color: var(--accent); }
+.hero h1 { font-size: clamp(34px, 6vw, 52px); }
+.hero .lead { font-size: 18px; color: var(--muted); max-width: 40em; }
+.facts { display: flex; flex-wrap: wrap; gap: 10px; }
+.fact { background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 6px 16px; font-size: 14px; }
+.fact b { font-family: var(--f-mono); color: var(--accent); margin-right: 4px; }
+
+section { display: flex; flex-direction: column; gap: 18px; }
+section > h2 { font-size: 26px; padding-left: 14px; border-left: 4px solid var(--accent); }
+section > p { max-width: 40em; }
+.note { font-size: 14px; color: var(--muted); }
+
+/* 位置付け */
+.flow { display: grid; grid-template-columns: 1fr auto 1fr auto 1fr; gap: 10px; align-items: center; }
+.node { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; min-width: 0; }
+.node h3 { font-size: 16px; }
+.node p { font-size: 13px; color: var(--muted); line-height: 1.6; }
+.node.lab { border: 2px solid var(--accent); }
+.node.mgr { border: 2px solid var(--partner); }
+.arrow { color: var(--muted); font-size: 20px; text-align: center; }
+@media (max-width: 640px) { .flow { grid-template-columns: 1fr; } .arrow { transform: rotate(90deg); } }
+
+/* できること */
+.features { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+.feature { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 18px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.feature h3 { font-size: 17px; }
+.feature p { font-size: 14px; color: var(--muted); line-height: 1.7; }
+
+/* 工程表 */
+.table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; font-size: 14px; min-width: 560px; }
+th, td { text-align: left; padding: 10px 14px; border-top: 1px solid var(--line); vertical-align: top; }
+thead th { border-top: none; background: var(--accent-soft); font-weight: 700; }
+td.no { font-family: var(--f-mono); color: var(--accent); font-weight: 600; width: 2.5em; }
+td.cat { font-weight: 700; white-space: nowrap; }
+
+/* 2カラムの説明 */
+.pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+.box { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 18px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.box h3 { font-size: 17px; }
+.box ul { margin: 0; padding-left: 1.2em; font-size: 14px; line-height: 1.8; }
+
+pre { background: var(--code-bg); color: var(--code-ink); border-radius: 12px; padding: 18px 20px; overflow-x: auto; font-family: var(--f-mono); font-size: 13.5px; line-height: 1.65; margin: 0; }
+pre .c { color: #8fa0b8; }
+pre .k { color: #f0a46c; }
+pre .s { color: #9ccf8f; }
+
+/* 状況 */
+.status { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+.status .box h3 { display: flex; align-items: center; gap: 8px; }
+.pill { font-size: 12px; font-weight: 700; padding: 2px 10px; border-radius: 999px; }
+.pill.ok { color: var(--ok); border: 1px solid var(--ok); }
+.pill.todo { color: var(--warn); border: 1px solid var(--warn); }
+.num { font-variant-numeric: tabular-nums; }
+
+footer { font-size: 13px; color: var(--muted); border-top: 1px solid var(--line); padding-top: 18px; }
+</style>
+
+</head>
+<body>
+<div class="wrap">
+  <header class="hero">
+    <p class="eyebrow">鋳造CAE サロゲートモデル開発ツール ①</p>
+    <h1>ML Process Lab</h1>
+    <p class="lead">機械学習の前処理から評価までを、部品（プラグイン）として組み替えて実行し、処理前と処理後をグラフと3Dで見比べるツールです。標準化や正規化が実際に何をしているかを目で見て理解し、調べた手法をここに集めていきます。</p>
+    <div class="facts">
+      <span class="fact"><b>10</b>分類</span>
+      <span class="fact"><b>35</b>手法（プラグイン）</span>
+      <span class="fact"><b>100万</b>ボクセル/サンプルに対応</span>
+      <span class="fact"><b>50</b>サンプルで動作確認</span>
+    </div>
+  </header>
+
+  <section>
+    <h2>位置付け</h2>
+    <p>サロゲートモデルを<strong>作る・試す・理解する</strong>側のツールです。ここで作ったモデルで新しい形状を予測し、その結果を Surrogate Manager に渡して、引け巣リスクの分析とチームでの管理を行います。</p>
+    <div class="flow" role="img" aria-label="STLとCAE結果からLabで学習・予測し、予測CSVをManagerで閉ループ解析する流れ">
+      <div class="node"><h3>入力</h3><p>STL ＋ CAE結果（x, y, z, 凝固時間…）＋ 鋳造条件</p></div>
+      <div class="arrow" aria-hidden="true">→</div>
+      <div class="node lab"><h3>ML Process Lab</h3><p>前処理・特徴量・学習・評価。モデル保存と新形状の予測</p></div>
+      <div class="arrow" aria-hidden="true">→</div>
+      <div class="node mgr"><h3>Surrogate Manager</h3><p>予測CSVを読み込み、閉ループ解析・管理</p></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>できること</h2>
+    <div class="features">
+      <div class="feature"><h3>手法ごとの解説</h3><p>何をしているか・数式・いつ使うか・注意点を、結果と同じ画面に表示します。「手法ライブラリ」で一覧もできます。</p></div>
+      <div class="feature"><h3>処理前後の比較</h3><p>統計表、箱ひげ図、前後のヒストグラム、変換カーブ（処理前の値→処理後の値）、軸を選べる散布図を自動で作ります。</p></div>
+      <div class="feature"><h3>3Dの左右比較</h3><p>処理前と処理後を左右に並べ、カメラを連動させて同じ角度で見比べます。予測や誤差も形状の上に色で表示します。</p></div>
+      <div class="feature"><h3>手法の横並び比較</h3><p>同じ入力に別の手法をかけて結果を並べます。例: Zスコアと最小最大は直線、分位変換はS字の変換カーブになります。</p></div>
+      <div class="feature"><h3>リアルタイム表示</h3><p>進捗・ログ・学習曲線に加えて、学習中のモデルの予測を3Dで途中経過として更新します。</p></div>
+      <div class="feature"><h3>変更した所から再計算</h3><p>設定を変えたステップ以降だけ計算し直し、前の段の結果は使い回します。同じ設定の再実行は1秒未満です。</p></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>処理の流れと収録している手法</h2>
+    <p>分類の順番は固定で、上から順に処理が流れます。分類の中の手法は、追加・削除・並べ替え・ON/OFF が自由です。</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>順</th><th>分類</th><th>収録している手法</th></tr></thead>
+        <tbody>
+          <tr><td class="no">01</td><td class="cat">読込</td><td>STL＋CAE結果（ボクセルCSV）。点数の上限を決めて間引ける</td></tr>
+          <tr><td class="no">02</td><td class="cat">前処理</td><td>欠損値の処理、外れ値の処理、重複座標の統合、STLの位置合わせ確認</td></tr>
+          <tr><td class="no">03</td><td class="cat">特徴量</td><td>座標、表面距離（STL）、内部深さ、局所肉厚、周辺充填率、形状量、鋳造条件、CSVの列</td></tr>
+          <tr><td class="no">04</td><td class="cat">分析</td><td>列の分布の一覧（歪度で正規化の要否を示す）、相関行列</td></tr>
+          <tr><td class="no">05</td><td class="cat">分割</td><td>サンプル単位の分割、点単位の分割（精度が甘くなる例）、学習点の抽出</td></tr>
+          <tr><td class="no">06</td><td class="cat">標準化</td><td>Zスコア、ロバスト（中央値・IQR）、中心化</td></tr>
+          <tr><td class="no">07</td><td class="cat">正規化</td><td>最小最大、最大絶対値、対数、べき変換（Yeo-Johnson）、分位変換</td></tr>
+          <tr><td class="no">08</td><td class="cat">次元削減</td><td>主成分分析（PCA）</td></tr>
+          <tr><td class="no">09</td><td class="cat">学習</td><td>線形回帰（Ridge・多項式）、k近傍、ランダムフォレスト、勾配ブースティング、ニューラルネット（MLP）</td></tr>
+          <tr><td class="no">10</td><td class="cat">評価</td><td>精度評価、全点で精度評価、特徴量の重要度、モデルを保存</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note">標準化・正規化のパラメータ（平均や最大値など）は、既定では学習データだけで決めます。「全データで決める」に切り替えると、データリークで精度が良く見えすぎる例を体験できます。</p>
+  </section>
+
+  <section>
+    <h2>大量データとモデルの活用</h2>
+    <div class="pair">
+      <div class="box">
+        <h3>100万ボクセル × 多数のサンプル</h3>
+        <ul>
+          <li>学習は「学習点の抽出」で選んだ点だけで行う（ランダム・層化・高値重視）</li>
+          <li>評価は検証・テストのサンプルを元データから1件ずつ読み直し、全点で行う</li>
+          <li>1件ずつ処理するので、サンプル数を増やしてもメモリが増えにくい</li>
+        </ul>
+      </div>
+      <div class="box">
+        <h3>モデルの保存と予測</h3>
+        <ul>
+          <li>前処理・特徴量・標準化などの手順ごと、1ファイルに保存</li>
+          <li>「モデル・予測」画面で、新しい形状（STL＋座標CSV）を予測。実測の列は不要</li>
+          <li>出力先を Manager の <code>data/results</code> にすると、そのまま閉ループ解析できる</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>手法を増やす</h2>
+    <p><code>backend/plugins/&lt;分類&gt;/</code> に Python ファイルを1つ置くだけで手法が増えます。保存すると自動で読み直すので、サーバの再起動は要りません。標準化・正規化なら <code>fit</code> と <code>transform</code> の2つを書くだけで、比較用のグラフはすべて自動で出ます。</p>
+    <pre><code><span class="c"># plugins/standardize/zscore.py（収録済みの Zスコア）</span>
+<span class="k">class</span> ZScore(ColumnTransform):
+    name = <span class="s">"標準化（Zスコア）"</span>
+    category = <span class="s">"standardize"</span>
+    formula = <span class="s">r"z=\frac{x-\mu}{\sigma}"</span>
+
+    <span class="k">def</span> fit(self, x, p):          <span class="c"># 学習データの1列から値を求める</span>
+        <span class="k">return</span> {<span class="s">"平均 μ"</span>: x.mean(), <span class="s">"標準偏差 σ"</span>: x.std()}
+
+    <span class="k">def</span> transform(self, x, s, p):  <span class="c"># 全データに適用する</span>
+        <span class="k">return</span> (x - s[<span class="s">"平均 μ"</span>]) / s[<span class="s">"標準偏差 σ"</span>]</code></pre>
+    <p class="note">画面の「手法ライブラリ」→「新しい手法を作る」で、ひな形からファイルを作れます。書き方は <code>docs/PLUGIN_GUIDE.md</code> にまとめています。</p>
+  </section>
+
+  <section>
+    <h2>使い方</h2>
+    <div class="pair">
+      <div class="box">
+        <h3>起動</h3>
+        <ul>
+          <li>Windows: <code>start.bat</code> をダブルクリック</li>
+          <li>ブラウザで <code>http://localhost:5180</code> が開く</li>
+          <li>必要なもの: uv、Node.js 22.12 以上</li>
+        </ul>
+      </div>
+      <div class="box">
+        <h3>データの置き方</h3>
+        <ul>
+          <li>サンプルごとのフォルダに <code>*.stl</code> と結果CSV</li>
+          <li>鋳造条件は任意で <code>conditions.csv</code></li>
+          <li>CSVの区切り・ヘッダ・Shift_JIS は自動判定</li>
+          <li>まずは画面の「デモデータを作る」で試せる</li>
+        </ul>
+      </div>
+    </div>
+    <p class="note">画面なしでも使えます: <code>python -m mlab run</code>（実行）、<code>models</code>（保存したモデル）、<code>predict</code>（予測）。</p>
+  </section>
+
+  <section>
+    <h2>確認状況</h2>
+    <div class="status">
+      <div class="box">
+        <h3>確認済み <span class="pill ok">OK</span></h3>
+        <ul class="num">
+          <li>デモ14サンプル: 全体 69秒、メモリ最大 約400MB</li>
+          <li>デモ50サンプル: 全体 134秒、メモリ最大 約1.05GB、全点評価で R² 0.974</li>
+          <li>保存したモデルで約7.2万点を1.4秒で予測</li>
+          <li>予測CSVを Manager の閉ループ解析で読み込めることを確認</li>
+        </ul>
+      </div>
+      <div class="box">
+        <h3>これから <span class="pill todo">未確認</span></h3>
+        <ul>
+          <li>実際のCAEデータ（STL・CSV）での確認</li>
+          <li>Windows 実機での起動確認</li>
+          <li>学習結果を Manager のバージョン管理・予測結果管理へ登録する連携</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>技術構成</h2>
+    <p>画面は React ＋ TypeScript（three.js で3D、KaTeX で数式）、サーバは FastAPI（WebSocket でリアルタイム通知）、計算は NumPy・SciPy・scikit-learn です。</p>
+  </section>
+
+  <footer>関連ツール: Surrogate Manager（データ・予測結果の管理と閉ループ解析）</footer>
+</div>
+
+</body>
+</html>
