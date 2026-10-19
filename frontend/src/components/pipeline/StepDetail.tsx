@@ -1,9 +1,13 @@
 /**
  * 右側のステップ詳細。タブで 結果 / 3D / 解説 / 設定 / 比較 / コード を切り替える。
- * 「データ読込」の設定タブには、データセットの組み立て（STL の対応付け）とデモデータ作成も出す。
+ * 「データ読込」は特別扱い:
+ *   設定タブ … データセットの組み立て（STL の対応付け）とデモデータ作成
+ *   3D タブ  … 実行しなくても、読み込む前のデータ（CSV の値＋STL）を確認できる
  */
+import { useState } from 'react'
 import { Item, ReportView } from '../Charts'
 import { DatasetPanel } from '../DatasetPanel'
+import { DatasetPreview3D } from '../DatasetPreview3D'
 import { FieldPanel } from '../FieldPanel'
 import { ComparePanel, Formula, ParamForm, PluginDoc, SourceView } from '../Parts'
 import { DETAIL_TABS, STATUS_LABEL, type DetailTab } from '../../constants'
@@ -37,6 +41,8 @@ export function StepDetail({ cfg, def, st, tab, setTab, runId, running, catalog,
   const candidates = catalog.plugins.filter((p) => (def.kind === 'column' ? p.kind === 'column' : p.category === def.category) && p.category !== 'load')
   const canCompare = st?.status === 'done' && !!runId && def.category !== 'load' && def.category !== 'evaluate'
   const isLoad = def.category === 'load'
+  const root = String(cfg.params.root ?? '')
+  const [previewSample, setPreviewSample] = useState<string | null>(null)   // 3D で確認するサンプル（読込のみ）
 
   return (
     <>
@@ -56,7 +62,7 @@ export function StepDetail({ cfg, def, st, tab, setTab, runId, running, catalog,
       <nav className={s.tabs}>
         {DETAIL_TABS.map(([k, label]) => (
           <button key={k} className={tab === k ? s.on : ''} onClick={() => setTab(k)}
-            disabled={(k === '3d' && (!st?.views_out || !runId)) || (k === 'compare' && !canCompare)}>{label}</button>
+            disabled={(k === '3d' && !(isLoad ? root : st?.views_out && runId)) || (k === 'compare' && !canCompare)}>{label}</button>
         ))}
       </nav>
 
@@ -82,7 +88,8 @@ export function StepDetail({ cfg, def, st, tab, setTab, runId, running, catalog,
           )}
         </>}
 
-        {tab === '3d' && runId && st?.views_out && (
+        {tab === '3d' && isLoad && <DatasetPreview3D root={root} sample={previewSample} onSample={setPreviewSample} />}
+        {tab === '3d' && !isLoad && runId && st?.views_out && (
           <FieldPanel runId={runId} refId={cfg.uid} viewsIn={st.views_in} viewsOut={st.views_out} live={liveField}
             prefer={firstGroup} modifies={def.modifies && !isLoad} />
         )}
@@ -92,7 +99,7 @@ export function StepDetail({ cfg, def, st, tab, setTab, runId, running, catalog,
         {tab === 'params' && <>
           <ParamForm specs={def.params} values={cfg.params} onChange={onParam} disabled={running}
             columns={columns} targetCols={targetCols} datasets={datasets} />
-          {isLoad && <DatasetPanel root={String(cfg.params.root ?? '')} disabled={running} />}
+          {isLoad && <DatasetPanel root={root} disabled={running} onShow3D={(name) => { setPreviewSample(name); setTab('3d') }} />}
           {isLoad && <DemoBox onDemo={onDemo} disabled={running} />}
           {def.formula && <div className={s.sub}><h3>数式</h3><Formula tex={def.formula} /></div>}
         </>}

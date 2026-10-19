@@ -17,7 +17,8 @@ from pydantic import BaseModel, Field
 
 from mlab import plugin as PL
 from mlab import runner
-from mlab.data import CACHE_DIR, DATA_DIR, RECIPES_DIR, discover, find_datasets, peek_columns, read_conditions, resolve_root
+from mlab.data import (CACHE_DIR, DATA_DIR, RECIPES_DIR, discover, find_datasets, peek_columns, read_conditions, read_stl,
+                       read_table, resolve_root, xyz_columns)
 from mlab import dataset_spec as DS
 from mlab.demo import make_dataset
 from mlab.recipes import default_recipe
@@ -187,6 +188,65 @@ def dataset_spec_put(body: SpecIn):
         return DS.preview(root)
     except (ValueError, OSError) as e:
         bad(str(e))
+
+
+# ── 読み込み前のデータを 3D で確認（実行しなくても見られる） ─────────────
+PREVIEW_MAX_POINTS = 400_000      # ブラウザが重くならないよう、これより多い点は間引いて送る
+PREVIEW_MAX_TRIS = 600_000        # STL の三角形の上限（超えたら間引く。形の確認には十分）
+
+
+def _dataset_sample(root: str, name: str):
+    res = DS.resolve(resolve_root(root))
+    for s in res.samples:
+        if s.name == name:
+            return s
+    bad(f"サンプル '{name}' が見つかりません", 404)
+
+
+@app.get("/api/dataset/sample")
+def dataset_sample_info(root: str, name: str):
+    """サンプルの列・点数・STL の有無（3D 表示の選択肢用）。"""
+    try:
+        s = _dataset_sample(root, name)
+        cols, data = read_table(s.csv)
+    except (ValueError, OSError) as e:
+        bad(str(e))
+    ix = xyz_columns(cols)
+    return {"name": s.name, "columns": [c for i, c in enumerate(cols) if i not in ix], "points": int(len(data)),
+            "shown": int(min(len(data), PREVIEW_MAX_POINTS)), "has_stl": s.stl is not None}
+
+
+@app.get("/api/dataset/field")
+def dataset_field(root: str, name: str, col: str = ""):
+    """[x, y, z, 値] × 点数 の float32。col が空なら x, y, z 以外の最初の列。"""
+    try:
+        s = _dataset_sample(root, name)
+        cols, data = read_table(s.csv)
+    except (ValueError, OSError) as e:
+        bad(str(e))
+    ix = xyz_columns(cols)
+    vcols = [c for i, c in enumerate(cols) if i not in ix]
+    col = col or (vcols[0] if vcols else "")
+    v = data[:, cols.index(col)] if col in cols else np.zeros(len(data), np.float32)
+    out = np.column_stack([data[:, ix], v]).astype("<f4")
+    if len(out) > PREVIEW_MAX_POINTS:
+        out = out[np.random.default_rng(0).choice(len(out), PREVIEW_MAX_POINTS, replace=False)]
+    return Response(np.ascontiguousarray(out).tobytes(), media_type="application/octet-stream")
+
+
+@app.get("/api/dataset/stl")
+def dataset_stl(root: str, name: str):
+    """STL の三角形の頂点 [x, y, z] × 3 × 三角形数 の float32（対応付けた STL）。"""
+    s = _dataset_sample(root, name)
+    if s.stl is None:
+        bad("このサンプルには STL が対応付けられていません", 404)
+    try:
+        tris = read_stl(s.stl)
+    except (ValueError, OSError) as e:
+        bad(str(e))
+    if len(tris) > PREVIEW_MAX_TRIS:
+        tris = tris[:: int(np.ceil(len(tris) / PREVIEW_MAX_TRIS))]
+    return Response(np.ascontiguousarray(tris, dtype="<f4").tobytes(), media_type="application/octet-stream")
 
 
 @app.post("/api/demo")

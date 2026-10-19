@@ -11,6 +11,17 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
 }
 const post = <T,>(path: string, body: unknown) => req<T>(path, { method: 'POST', body: JSON.stringify(body) })
 
+/** 数値の配列（float32）を返す API。エラーはサーバのメッセージをそのまま投げる */
+async function binary(path: string): Promise<Float32Array> {
+  const res = await fetch(`/api${path}`)
+  if (!res.ok) {
+    let msg = await res.text()
+    try { msg = JSON.parse(msg).detail ?? msg } catch { /* そのまま */ }
+    throw new Error(msg)
+  }
+  return new Float32Array(await res.arrayBuffer())
+}
+
 export const api = {
   catalog: () => req<Catalog>('/catalog'),
   reload: () => post<Catalog>('/plugins/reload', {}),
@@ -27,6 +38,15 @@ export const api = {
     req<{ exists: boolean; text: string; template: string }>(`/dataset/spec?root=${encodeURIComponent(root)}`),
   datasetSaveSpec: (root: string, text: string) =>
     req<DatasetPreview>('/dataset/spec', { method: 'PUT', body: JSON.stringify({ root, text }) }),
+  // 読み込み前のデータを 3D で確認する（実行しなくても見られる）
+  datasetSampleInfo: (root: string, name: string) =>
+    req<{ name: string; columns: string[]; points: number; shown: number; has_stl: boolean }>(
+      `/dataset/sample?root=${encodeURIComponent(root)}&name=${encodeURIComponent(name)}`),
+  /** [x, y, z, 値] × N */
+  datasetField: (root: string, name: string, col: string) =>
+    binary(`/dataset/field?${new URLSearchParams({ root, name, col })}`),
+  /** STL の三角形の頂点 [x, y, z] × 3 × 三角形数 */
+  datasetStl: (root: string, name: string) => binary(`/dataset/stl?${new URLSearchParams({ root, name })}`),
   demo: (samples: number, points: number) => post<{ root: string }>('/demo', { samples, points }),
   start: (steps: StepConfig[]) => post<RunSnapshot>('/runs', { steps }),
   snapshot: (id: string) => req<RunSnapshot>(`/runs/${id}`),

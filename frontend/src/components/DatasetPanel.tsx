@@ -16,7 +16,7 @@ const SOURCE_LABEL: Record<StlSource, string> = {
 }
 const CLEAR = '__clear__'   // 「個別指定を外す」の選択肢
 
-export function DatasetPanel({ root, disabled }: { root: string; disabled: boolean }) {
+export function DatasetPanel({ root, disabled, onShow3D }: { root: string; disabled: boolean; onShow3D?: (name: string) => void }) {
   const [data, setData] = useState<DatasetPreview | null>(null)
   const [pending, setPending] = useState<Record<string, string | null>>({})   // 未保存の個別指定
   const [onlyMissing, setOnlyMissing] = useState(false)
@@ -98,7 +98,7 @@ export function DatasetPanel({ root, disabled }: { root: string; disabled: boole
           </div>
           <div className={s.tableWrap}>
             <table className={s.table}>
-              <thead><tr><th>サンプル</th><th>結果 CSV</th><th>STL</th><th>決まり方</th><th>鋳造条件</th></tr></thead>
+              <thead><tr><th>サンプル</th><th>結果 CSV</th><th>STL</th><th>決まり方</th><th>鋳造条件</th><th></th></tr></thead>
               <tbody>
                 {rows.map((x) => {
                   const p = x.name in pending ? pending[x.name] : undefined
@@ -134,6 +134,7 @@ export function DatasetPanel({ root, disabled }: { root: string; disabled: boole
                       <td><span className={`${s.badge} ${s['src_' + (p !== undefined ? 'override' : x.stl_source)]}`}>
                         {p !== undefined ? '個別指定（未保存）' : SOURCE_LABEL[x.stl_source]}</span></td>
                       <td className={s.path}>{x.conditions ?? '—'}</td>
+                      <td>{onShow3D && <button className={s.btnSm} title="CSV の値と STL を 3D で確認" onClick={() => onShow3D(x.name)}>3D</button>}</td>
                     </tr>
                   )
                 })}

@@ -1,6 +1,7 @@
 /**
  * ボクセル点群の 3D 表示（three.js）。
  * 同じ CameraSync を渡した表示どうしはカメラが連動する（処理前・処理後を同じ角度で見比べる）。
+ * mesh（STL の三角形）を渡すと、点群に半透明の面として重ねる（CSV と STL の位置合わせの確認用）。
  */
 import { useEffect, useRef } from 'react'
 import * as THREE from 'three'
@@ -66,13 +67,17 @@ interface Props {
   clipZ: number          // 0〜1（上から削る断面）
   sync?: CameraSync
   pointScale?: number
+  /** STL の三角形の頂点 [x, y, z] × 3 × 三角形数（点群と同じ座標系）。無ければ表示しない */
+  mesh?: Float32Array | null
+  /** STL の面の不透明度（0 で非表示） */
+  meshOpacity?: number
 }
 
-export function Cloud3D({ raw, mode, range, clipZ, sync, pointScale = 1 }: Props) {
+export function Cloud3D({ raw, mode, range, clipZ, sync, pointScale = 1, mesh = null, meshOpacity = 0.25 }: Props) {
   const host = useRef<HTMLDivElement>(null)
   const ctx = useRef<{
     renderer: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.PerspectiveCamera; controls: OrbitControls
-    points: THREE.Points; plane: THREE.Plane; render: () => void; center: THREE.Vector3; radius: number
+    points: THREE.Points; surface: THREE.Mesh; plane: THREE.Plane; render: () => void; center: THREE.Vector3; radius: number
   } | null>(null)
 
   // 初期化
@@ -91,8 +96,18 @@ export function Cloud3D({ raw, mode, range, clipZ, sync, pointScale = 1 }: Props
     const mat = new THREE.PointsMaterial({ size: 1, vertexColors: true, sizeAttenuation: true, clippingPlanes: [plane] })
     const points = new THREE.Points(new THREE.BufferGeometry(), mat)
     scene.add(points)
+    // STL の面（半透明）。面の向きが分かるよう光を当てる（点群は光の影響を受けない）
+    const surface = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshLambertMaterial({
+      color: 0xdfe6ee, transparent: true, opacity: 0.25, side: THREE.DoubleSide, depthWrite: false, clippingPlanes: [plane],
+    }))
+    surface.visible = false
+    scene.add(surface)
+    scene.add(new THREE.AmbientLight(0xffffff, 0.6))
+    const sun = new THREE.DirectionalLight(0xffffff, 0.9)
+    sun.position.set(1, -1, 2)
+    scene.add(sun)
     const render = () => renderer.render(scene, camera)
-    const c = { renderer, scene, camera, controls, points, plane, render, center: new THREE.Vector3(), radius: 100 }
+    const c = { renderer, scene, camera, controls, points, surface, plane, render, center: new THREE.Vector3(), radius: 100 }
     ctx.current = c
     const onChange = () => { render(); sync?.publish(onRemote, camera.position, controls.target) }
     const onRemote = (p: THREE.Vector3, t: THREE.Vector3) => { camera.position.copy(p); controls.target.copy(t); controls.update(); render() }
@@ -117,6 +132,7 @@ export function Cloud3D({ raw, mode, range, clipZ, sync, pointScale = 1 }: Props
       const n = st.n
       const pos = new Float32Array(n * 3)
       const cen = st.lo.map((v, k) => (v + st.hi[k]) / 2)
+      c.center.set(cen[0], cen[1], cen[2])   // STL も同じ量だけずらして重ねる
       for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) pos[i * 3 + k] = raw[i * 4 + k] - cen[k]
       g.setAttribute('position', new THREE.BufferAttribute(pos, 3))
       g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3), 3))
@@ -138,6 +154,26 @@ export function Cloud3D({ raw, mode, range, clipZ, sync, pointScale = 1 }: Props
     c.points.geometry = g
     c.render()
   }, [raw, sync, pointScale])
+
+  // STL の面（点群と同じ中心にずらして重ねる）
+  useEffect(() => {
+    const c = ctx.current
+    if (!c) return
+    const g = new THREE.BufferGeometry()
+    if (mesh && mesh.length && raw) {
+      const pos = new Float32Array(mesh.length)
+      for (let i = 0; i < mesh.length; i += 3) {
+        pos[i] = mesh[i] - c.center.x; pos[i + 1] = mesh[i + 1] - c.center.y; pos[i + 2] = mesh[i + 2] - c.center.z
+      }
+      g.setAttribute('position', new THREE.BufferAttribute(pos, 3))
+      g.computeVertexNormals()
+    }
+    c.surface.geometry.dispose()
+    c.surface.geometry = g
+    c.surface.visible = !!(mesh && mesh.length) && meshOpacity > 0
+    ;(c.surface.material as THREE.MeshLambertMaterial).opacity = meshOpacity
+    c.render()
+  }, [mesh, raw, meshOpacity])
 
   // 色と断面
   useEffect(() => {
