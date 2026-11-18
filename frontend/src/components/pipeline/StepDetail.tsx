@@ -28,7 +28,7 @@ interface Props {
   runId?: string
   running: boolean
   catalog: Catalog
-  liveField?: LiveField                       // 学習中の予測（3D のリアルタイム表示）
+  liveField?: LiveField                       // 実行中の途中経過（3D のリアルタイム表示。プラグインが ctx.live_field で送る）
   onParam: (name: string, value: unknown) => void
   datasets: { path: string; samples: number }[]
   targetCols: string[]                        // 目的変数の候補（読込フォルダの CSV の列）
@@ -45,7 +45,7 @@ export function StepDetail({ cfg, def, st, tab, setTab, runId, running, catalog,
   const firstGroup = st?.report?.items.find((i) => i.group)?.group
   // 比較の相手: 列ごとの変換どうし（標準化と正規化をまたいで比べられる）、それ以外は同じ分類
   const candidates = catalog.plugins.filter((p) => (def.kind === 'column' ? p.kind === 'column' : p.category === def.category) && p.category !== 'load')
-  const canCompare = st?.status === 'done' && !!runId && def.category !== 'load' && def.category !== 'evaluate'
+  const canCompare = st?.status === 'done' && !!runId && def.category !== 'load' && def.category !== 'export'
   const isLoad = def.category === 'load'
   const root = String(cfg.params.root ?? '')
   const [previewSample, setPreviewSample] = useState<string | null>(null)   // 3D で確認するサンプル（読込のみ）
@@ -96,7 +96,7 @@ export function StepDetail({ cfg, def, st, tab, setTab, runId, running, catalog,
           {st?.status === 'error' && (
             <div className={s.errPanel}><b>エラー</b><div>{st.error}</div>{st.trace && <details><summary>詳細</summary><pre>{st.trace}</pre></details>}</div>
           )}
-          {/* 学習曲線などの途中経過（実行中だけ。完了後は結果の中に同じ図が入る） */}
+          {/* 途中経過のグラフ（実行中だけ。完了後は結果の中に同じ図が入る） */}
           {live.length > 0 && st?.status === 'running' && <div className={s.liveGrid}>{live.map((it) => <Item key={it.key} it={it} />)}</div>}
           {st?.report
             ? <ReportView report={st.report} />
@@ -108,7 +108,7 @@ export function StepDetail({ cfg, def, st, tab, setTab, runId, running, catalog,
               )}
           {liveField && st?.status === 'running' && runId && (
             <div className={s.sub}>
-              <h3>学習中の予測（リアルタイム）</h3>
+              <h3>途中経過（リアルタイム）</h3>
               <FieldPanel runId={runId} refId={cfg.uid} viewsIn={null} viewsOut={st.views_in} live={liveField} modifies={false} />
             </div>
           )}
@@ -143,8 +143,8 @@ export function StepDetail({ cfg, def, st, tab, setTab, runId, running, catalog,
         </>}
 
         {tab === 'compare' && !canCompare && (
-          isLoad || def.category === 'evaluate'
-            ? <div className={s.placeholder}>{isLoad ? '読込は比べる相手がないため、比較はありません。' : '評価は、比較の代わりに「モデル比較」の表で複数のモデルを比べられます。'}</div>
+          isLoad || def.category === 'export'
+            ? <div className={s.placeholder}>{isLoad ? '読込は比べる相手がないため、比較はありません。' : '書き出しはファイルを書くだけなので、比較はありません。別の処理の結果を書き出すには、枝ごとに書き出しを置いてください。'}</div>
             : <StepPreview def={def} running={running} onRunUpTo={onRunUpTo}
                 reason="比較は、このステップを実行したあとに使えます（同じ入力に別の手法をかけて、結果を横に並べます）。" />
         )}

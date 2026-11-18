@@ -94,12 +94,22 @@ export function autoLayout(steps: StepConfig[]): StepConfig[] {
   })
 }
 
-/** 古い形（parent が無い＝並び順の一本道、位置が無い）を今の形にそろえる */
+/** このツールから外した分類（学習・評価）。前の版で保存した構成に残っていたら取り除く */
+const REMOVED = ['model/', 'evaluate/']
+
+/** 古い形（parent が無い＝並び順の一本道、位置が無い、外した分類のステップ）を今の形にそろえる */
 export function migrate(steps: StepConfig[]): StepConfig[] {
   let out = steps
   if (!steps.some((s) => 'parent' in s)) {
     let prev: string | null = null
     out = steps.map((s) => { const r = { ...s, parent: isLoad(s.key) ? null : prev }; prev = s.uid; return r })
+  }
+  if (out.some((s) => REMOVED.some((r) => s.key.startsWith(r)))) {
+    // 外したステップを抜き、その下流は上流へつなぎ直す
+    const by = new Map(out.map((s) => [s.uid, s]))
+    const gone = (s?: StepConfig) => !!s && REMOVED.some((r) => s.key.startsWith(r))
+    const up = (p: string | null | undefined): string | null => { while (p && gone(by.get(p))) p = by.get(p)?.parent ?? null; return p ?? null }
+    out = out.filter((s) => !gone(s)).map((s) => (s.parent && gone(by.get(s.parent)) ? { ...s, parent: up(s.parent) } : s))
   }
   if (out.some((s) => s.x === undefined || s.y === undefined)) out = autoLayout(out)
   return out
@@ -249,9 +259,12 @@ export function usePipeline() {
     const ids = new Map([...sub].map((u) => [u, newUid()]))
     const ys = steps.filter((s) => sub.has(s.uid)).map((s) => s.y ?? 0)
     const shift = Math.max(...steps.map((s) => s.y ?? 0)) - Math.min(...ys) + LAYOUT.dy   // いちばん下の段のさらに下へ
+    // 書き出しは名前（出力フォルダ）に番号を付けて、元の枝の書き出しを上書きしないようにする
+    const used = new Set(steps.filter((s) => s.key.startsWith('export/')).map((s) => String(s.params.name ?? '')))
+    const rename = (name: string) => { let i = 2; const base = name.replace(/_\d+$/, ''); while (used.has(`${base}_${i}`)) i++; used.add(`${base}_${i}`); return `${base}_${i}` }
     const copies = steps.filter((s) => sub.has(s.uid)).map((s) => ({
       ...s, uid: ids.get(s.uid)!, parent: s.uid === uid ? s.parent : ids.get(s.parent!)!, y: (s.y ?? 0) + shift,
-      params: structuredClone(s.params),
+      params: s.key.startsWith('export/') ? { ...structuredClone(s.params), name: rename(String(s.params.name ?? 'dataset')) } : structuredClone(s.params),
     }))
     setStepsRaw((ss) => [...ss, ...copies])
     return ids.get(uid)!

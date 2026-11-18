@@ -18,7 +18,7 @@ export function LibraryPage({ cat, onAdd, onReload }: { cat: Catalog; onAdd: (k:
   return (
     <div className={s.lib}>
       <div className={s.libTop}>
-        <input className={s.search} placeholder="手法を検索（例: 外れ値、正規分布、過学習）" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input className={s.search} placeholder="手法を検索（例: 外れ値、正規分布、リーク）" value={q} onChange={(e) => setQ(e.target.value)} />
         <span className={s.muted}>プラグインは <code>backend/plugins/&lt;分類&gt;/*.py</code>。ファイルを足す・直すと自動で反映されます。</span>
       </div>
       {cat.errors.length > 0 && (

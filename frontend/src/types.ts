@@ -25,7 +25,7 @@ export interface PluginDef {
   kind: 'column' | 'plain'
   file: string
   outputs: string[]        // 実行すると結果タブに出るもの（実行前の案内）
-  requires: string[]       // 動くために必要なもの（target / features / split / models）
+  requires: string[]       // 動くために必要なもの（target / features / split）
 }
 
 /** 実行前の順番の点検結果（/api/validate） */
@@ -75,7 +75,6 @@ export interface Views {
   extra: string[]
   target: boolean
   target_name: string
-  preds: string[]
   rows: number
   split: boolean
 }
@@ -123,17 +122,6 @@ export interface CompareResult {
   report: Report
   elapsed: number
   views_out: Views | null
-}
-
-export interface SavedModel {
-  file: string; model?: string; label?: string; target?: string; created?: string; features?: number
-  steps?: number; transforms?: string[]; rmse?: number | null; r2?: number | null; metrics_on?: string
-  size_mb?: number; error?: string
-}
-
-export interface PredictResult {
-  sample: string; points: number; model: string; output: string; elapsed: number
-  rmse?: number; mae?: number; r2?: number | null; value_min: number; value_max: number
 }
 
 // ── データセットの組み立て（結果 CSV と STL の対応付け） ──────────

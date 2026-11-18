@@ -1,4 +1,4 @@
-import type { Catalog, CompareResult, DatasetPreview, PredictResult, RunSnapshot, SavedModel, StepConfig, StepWarning, TablePage } from './types'
+import type { Catalog, CompareResult, DatasetPreview, RunSnapshot, StepConfig, StepWarning, TablePage } from './types'
 
 async function req<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`/api${path}`, { headers: { 'Content-Type': 'application/json' }, ...init })
@@ -69,11 +69,6 @@ export const api = {
     }
     return new Float32Array(await res.arrayBuffer())
   },
-  models: () => req<SavedModel[]>('/models'),
-  outputDirs: () => req<{ path: string; label: string }[]>('/output_dirs'),
-  /** 予測: sample に root と name を渡すと、データセットの組み立てどおりの STL で予測する */
-  predict: (model_file: string, sample: { path?: string; root?: string; name?: string }, out_dir: string) =>
-    post<PredictResult>('/predict', { model_file, sample_path: sample.path ?? '', root: sample.root ?? '', name: sample.name ?? '', out_dir }),
   recipes: () => req<{ name: string; steps: StepConfig[] }[]>('/recipes'),
   saveRecipe: (name: string, steps: StepConfig[]) => post<{ name: string }>('/recipes', { name, steps }),
   clearCache: () => req<{ freed_mb: number }>('/cache', { method: 'DELETE' }),

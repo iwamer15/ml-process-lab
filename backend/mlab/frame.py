@@ -59,7 +59,6 @@ class Frame:
     use: np.ndarray | None = None           # (n,) bool 学習・fit に使う点（「学習点の抽出」で決める。None=全部）
     transforms: list = field(default_factory=list)               # 適用済みの変換（予測時・逆変換用）
     history: dict[str, list[str]] = field(default_factory=dict)  # 列ごとに受けた処理の名前
-    models: dict = field(default_factory=dict)
     meta: dict = field(default_factory=dict)
 
     # ── 基本 ────────────────────────────
@@ -74,7 +73,7 @@ class Frame:
     def copy(self) -> "Frame":
         """浅いコピー。配列は共有するので、書き換えるときは新しい配列を代入すること。"""
         return replace(self, cols=dict(self.cols), extra=dict(self.extra), transforms=list(self.transforms),
-                       history={k: list(v) for k, v in self.history.items()}, models=dict(self.models),
+                       history={k: list(v) for k, v in self.history.items()},
                        meta=dict(self.meta))
 
     def take(self, mask: np.ndarray) -> "Frame":
@@ -89,8 +88,6 @@ class Frame:
             f.split = self.split[mask]
         if self.use is not None:
             f.use = self.use[mask]
-        if "pred" in self.meta:
-            f.meta["pred"] = {k: v[mask] for k, v in self.meta["pred"].items()}
         return f
 
     def set_col(self, name: str, values: np.ndarray, step: str | None = None) -> None:

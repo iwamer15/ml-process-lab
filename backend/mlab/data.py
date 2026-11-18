@@ -29,8 +29,7 @@ from . import dataset_spec as DS
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 DATA_DIR = (BACKEND_DIR.parent / "data").resolve()
 CACHE_DIR = DATA_DIR / ".cache"
-MODELS_DIR = DATA_DIR / "models"
-RESULTS_DIR = DATA_DIR / "results"
+EXPORTS_DIR = DATA_DIR / "exports"     # 「書き出し」の既定の出力先
 RECIPES_DIR = DATA_DIR / "recipes"
 
 

@@ -15,7 +15,7 @@
   /* 分類の色（左の流れ図の帯） */
   --c-load: #64748b; --c-select: #db2777; --c-preprocess: #0e7490; --c-feature: #7c3aed; --c-analysis: #0891b2;
   --c-split: #475569; --c-standardize: #2a78d6; --c-normalize: #1baf7a; --c-reduce: #c026d3;
-  --c-model: #eb6834; --c-evaluate: #b45309;
+  --c-export: #b45309;
 }
 html, body, #root { height: 100%; }
 body {

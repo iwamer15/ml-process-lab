@@ -1,8 +1,7 @@
 """画面なしで使う。
 
   python -m mlab run [レシピ.json] [--root データのフォルダ]   … パイプラインを実行（省略時は既定のレシピ）
-  python -m mlab models                                     … 保存したモデルの一覧
-  python -m mlab predict モデル.joblib サンプルのフォルダ [--out 出力先]   … 新しい形状を予測して CSV 出力
+  （「書き出し」のステップを入れたレシピなら、処理後のデータが data/exports/ に出る）
 """
 
 import argparse
@@ -13,7 +12,6 @@ import time
 from pathlib import Path
 
 from . import plugin as PL
-from . import replay as RP
 from . import runner
 from .recipes import default_recipe
 
@@ -51,21 +49,10 @@ def cmd_run(a):
         print("エラー:", run.error); sys.exit(1)
 
 
-def cmd_models(a):
-    for m in RP.list_models():
-        print(m)
-
-
-def cmd_predict(a):
-    print(json.dumps(RP.predict(a.model, a.sample, a.out or ""), ensure_ascii=False, indent=1))
-
-
 def main():
     ap = argparse.ArgumentParser(prog="python -m mlab", description="ML Process Lab（画面なし）")
     sub = ap.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("run"); r.add_argument("recipe", nargs="?"); r.add_argument("--root"); r.set_defaults(fn=cmd_run)
-    m = sub.add_parser("models"); m.set_defaults(fn=cmd_models)
-    p = sub.add_parser("predict"); p.add_argument("model"); p.add_argument("sample"); p.add_argument("--out"); p.set_defaults(fn=cmd_predict)
     a = ap.parse_args()
     a.fn(a)
 

@@ -3,7 +3,6 @@
  *
  * 画面の中身はページごとのファイルに分けている。
  *   pages/PipelinePage.tsx … パイプライン（流れ図＋ステップの詳細）
- *   pages/ModelsPage.tsx   … 保存したモデルと、新しい形状の予測
  *   pages/LibraryPage.tsx  … 手法ライブラリ（解説・新しい手法のひな形）
  * 状態は usePipeline.ts（組み立て）と useRun.ts（実行・リアルタイム受信）に分けている。
  */
@@ -11,14 +10,13 @@ import { useEffect, useState } from 'react'
 import { api, errMsg } from './api'
 import { RUN_STATUS_LABEL, type DetailTab } from './constants'
 import { LibraryPage } from './pages/LibraryPage'
-import { ModelsPage } from './pages/ModelsPage'
 import { PipelinePage } from './pages/PipelinePage'
 import type { StepConfig } from './types'
 import { ancestorsOf, stepSignature, usePipeline } from './usePipeline'
 import { useRun } from './useRun'
 import s from './App.module.css'
 
-type Page = 'pipe' | 'models' | 'lib'
+type Page = 'pipe' | 'lib'
 
 export default function App() {
   const pipe = usePipeline()
@@ -41,14 +39,14 @@ export default function App() {
   useEffect(() => {
     if (prevStatus === 'running' && run && run.status !== 'running') {
       const target = run.steps.find((x) => x.status === 'error')
-        ?? [...run.steps].reverse().find((x) => x.status === 'done' && x.category === 'evaluate')
+        ?? [...run.steps].reverse().find((x) => x.status === 'done' && x.category === 'export')
         ?? run.steps.filter((x) => x.status === 'done').at(-1)
       if (target) { setSelected(target.uid); setTab('result') }
     }
     setPrevStatus(run?.status ?? null)
   }, [run?.status])
 
-  /** 実行する。upTo を渡すと、そのステップとその上流だけ（下流の学習やほかの枝を待たずに途中の結果を見る） */
+  /** 実行する。upTo を渡すと、そのステップとその上流だけ（下流やほかの枝を待たずに途中の結果を見る） */
   async function doRun(upTo?: string) {
     setError(null)
     const target = upTo ? ancestorsOf(steps, upTo) : steps
@@ -73,10 +71,9 @@ export default function App() {
   return (
     <div className={s.app}>
       <header className={s.header}>
-        <div className={s.brand}><span className={s.logo}>◆</span><div><b>ML Process Lab</b><small>機械学習プロセス・ラボ</small></div></div>
+        <div className={s.brand}><span className={s.logo}>◆</span><div><b>ML Process Lab</b><small>前処理・特徴量のラボ（学習用データの作成）</small></div></div>
         <nav className={s.tabsTop}>
           <button className={page === 'pipe' ? s.on : ''} onClick={() => setPage('pipe')}>パイプライン</button>
-          <button className={page === 'models' ? s.on : ''} onClick={() => setPage('models')}>モデル・予測</button>
           <button className={page === 'lib' ? s.on : ''} onClick={() => setPage('lib')}>
             手法ライブラリ（{catalog.plugins.length}）{catalog.errors.length > 0 && <em className={s.errBadge}>{catalog.errors.length}</em>}
           </button>
@@ -108,7 +105,6 @@ export default function App() {
         </div>
       )}
 
-      {page === 'models' && <ModelsPage root={pipe.root} />}
       {page === 'lib' && (
         <LibraryPage cat={catalog} onReload={() => pipe.loadCatalog(true)}
           onAdd={(key) => { const uid = pipe.add(key, { parent: selected }); if (uid) { setSelected(uid); setTab('params'); setPage('pipe') } }} />

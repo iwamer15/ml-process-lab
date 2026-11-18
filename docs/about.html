@@ -113,10 +113,10 @@ footer { font-size: 13px; color: var(--muted); border-top: 1px solid var(--line)
   <header class="hero">
     <p class="eyebrow">鋳造CAE サロゲートモデル開発ツール ①</p>
     <h1>ML Process Lab</h1>
-    <p class="lead">機械学習の前処理から評価までを、部品（プラグイン）として組み替えて実行し、処理前と処理後をグラフと3Dで見比べるツールです。標準化や正規化が実際に何をしているかを目で見て理解し、調べた手法をここに集めていきます。</p>
+    <p class="lead">機械学習の前処理（読込・前処理・特徴量・分割・標準化・正規化など）を、部品（プラグイン）としてキャンバスの上で線でつないで実行し、処理前と処理後をグラフと3Dで見比べるツールです。標準化や正規化が実際に何をしているかを目で見て理解し、できたデータは学習用のファイルに書き出して、学習は別の端末で行います。</p>
     <div class="facts">
       <span class="fact"><b>10</b>分類</span>
-      <span class="fact"><b>35</b>手法（プラグイン）</span>
+      <span class="fact"><b>29</b>手法（プラグイン）</span>
       <span class="fact"><b>100万</b>ボクセル/サンプルに対応</span>
       <span class="fact"><b>50</b>サンプルで動作確認</span>
     </div>
@@ -124,13 +124,15 @@ footer { font-size: 13px; color: var(--muted); border-top: 1px solid var(--line)
 
   <section>
     <h2>位置付け</h2>
-    <p>サロゲートモデルを<strong>作る・試す・理解する</strong>側のツールです。ここで作ったモデルで新しい形状を予測し、その結果を Surrogate Manager に渡して、引け巣リスクの分析とチームでの管理を行います。</p>
-    <div class="flow" role="img" aria-label="STLとCAE結果からLabで学習・予測し、予測CSVをManagerで閉ループ解析する流れ">
+    <p>サロゲートモデルの<strong>学習用データを作る・試す・理解する</strong>側のツールです。前処理・特徴量・標準化などを確かめたデータを書き出し、学習は GPU などのある別の端末で行います。予測結果は Surrogate Manager で引け巣リスクの分析とチームでの管理を行います。</p>
+    <div class="flow" role="img" aria-label="STLとCAE結果からLabで学習用データを作り、別の端末で学習し、予測結果をManagerで管理する流れ">
       <div class="node"><h3>入力</h3><p>STL ＋ CAE結果（x, y, z, 凝固時間…）＋ 鋳造条件</p></div>
       <div class="arrow" aria-hidden="true">→</div>
-      <div class="node lab"><h3>ML Process Lab</h3><p>前処理・特徴量・学習・評価。モデル保存と新形状の予測</p></div>
+      <div class="node lab"><h3>ML Process Lab</h3><p>前処理・特徴量・分割・標準化/正規化。学習用データ（npz/CSV＋手順JSON）を書き出し</p></div>
       <div class="arrow" aria-hidden="true">→</div>
-      <div class="node mgr"><h3>Surrogate Manager</h3><p>予測CSVを読み込み、閉ループ解析・管理</p></div>
+      <div class="node"><h3>学習の端末</h3><p>書き出したデータで学習・予測</p></div>
+      <div class="arrow" aria-hidden="true">→</div>
+      <div class="node mgr"><h3>Surrogate Manager</h3><p>予測結果を読み込み、閉ループ解析・管理</p></div>
     </div>
   </section>
 
@@ -139,16 +141,16 @@ footer { font-size: 13px; color: var(--muted); border-top: 1px solid var(--line)
     <div class="features">
       <div class="feature"><h3>手法ごとの解説</h3><p>何をしているか・数式・いつ使うか・注意点を、結果と同じ画面に表示します。「手法ライブラリ」で一覧もできます。</p></div>
       <div class="feature"><h3>処理前後の比較</h3><p>統計表、箱ひげ図、前後のヒストグラム、変換カーブ（処理前の値→処理後の値）、軸を選べる散布図を自動で作ります。</p></div>
-      <div class="feature"><h3>3Dの左右比較</h3><p>処理前と処理後を左右に並べ、カメラを連動させて同じ角度で見比べます。予測や誤差も形状の上に色で表示します。</p></div>
+      <div class="feature"><h3>3Dの左右比較</h3><p>処理前と処理後を左右に並べ、カメラを連動させて同じ角度で見比べます。特徴量・目的変数・区分も形状の上に色で表示します。</p></div>
       <div class="feature"><h3>手法の横並び比較</h3><p>同じ入力に別の手法をかけて結果を並べます。例: Zスコアと最小最大は直線、分位変換はS字の変換カーブになります。</p></div>
-      <div class="feature"><h3>リアルタイム表示</h3><p>進捗・ログ・学習曲線に加えて、学習中のモデルの予測を3Dで途中経過として更新します。</p></div>
+      <div class="feature"><h3>キャンバスと枝分かれ</h3><p>ノードを線でつないで流れを作り、1つのノードから複数の線を出せば、処理の違うデータセットを同時に作って比べられます。設定と結果はノードを押すと右から開くパネルに出ます。</p></div>
       <div class="feature"><h3>変更した所から再計算</h3><p>設定を変えたステップ以降だけ計算し直し、前の段の結果は使い回します。同じ設定の再実行は1秒未満です。</p></div>
     </div>
   </section>
 
   <section>
     <h2>処理の流れと収録している手法</h2>
-    <p>処理はキャンバスの上のノードとして好きな位置に置き、線でつないで流れを作ります（線のつながりが実行の順番）。1 つのノードから複数の線を出せば枝分かれになり、例えば「Zスコア→Ridge」と「分位変換→MLP」を同時に実行して「枝の比較」で精度を並べられます。分割より前の標準化などのつながりの誤りは ⚠ で知らせます。下の表は既定のレシピの並びです。</p>
+    <p>処理はキャンバスの上のノードとして好きな位置に置き、線でつないで流れを作ります（線のつながりが実行の順番）。1 つのノードから複数の線を出せば枝分かれになり、例えば「Zスコア」と「分位変換」の2つの枝を同時に実行し、それぞれ別の名前で書き出せます。分割より前の標準化などのつながりの誤りは ⚠ で知らせます。下の表は既定のレシピの並びです。</p>
     <div class="table-wrap">
       <table>
         <thead><tr><th>順</th><th>分類</th><th>収録している手法</th></tr></thead>
@@ -162,31 +164,30 @@ footer { font-size: 13px; color: var(--muted); border-top: 1px solid var(--line)
           <tr><td class="no">06</td><td class="cat">標準化</td><td>Zスコア、ロバスト（中央値・IQR）、中心化</td></tr>
           <tr><td class="no">07</td><td class="cat">正規化</td><td>最小最大、最大絶対値、対数、べき変換（Yeo-Johnson）、分位変換</td></tr>
           <tr><td class="no">08</td><td class="cat">次元削減</td><td>主成分分析（PCA）</td></tr>
-          <tr><td class="no">09</td><td class="cat">学習</td><td>線形回帰（Ridge・多項式）、k近傍、ランダムフォレスト、勾配ブースティング、ニューラルネット（MLP）</td></tr>
-          <tr><td class="no">10</td><td class="cat">評価</td><td>精度評価、全点で精度評価、特徴量の重要度、モデルを保存</td></tr>
+          <tr><td class="no">09</td><td class="cat">書き出し</td><td>学習用に書き出す（data.npz / CSV、pipeline.json＝処理の手順と fit した値、使い方.md）</td></tr>
         </tbody>
       </table>
     </div>
-    <p class="note">標準化・正規化のパラメータ（平均や最大値など）は、既定では学習データだけで決めます。「全データで決める」に切り替えると、データリークで精度が良く見えすぎる例を体験できます。</p>
+    <p class="note">標準化・正規化のパラメータ（平均や最大値など）は、既定では学習データだけで決めます。「全データで決める」に切り替えると、検証・テストのデータが混ざる（データリーク）例を確かめられます。</p>
   </section>
 
   <section>
-    <h2>大量データとモデルの活用</h2>
+    <h2>大量データと学習用データの書き出し</h2>
     <div class="pair">
       <div class="box">
         <h3>100万ボクセル × 多数のサンプル</h3>
         <ul>
-          <li>学習は「学習点の抽出」で選んだ点だけで行う（ランダム・層化・高値重視）</li>
-          <li>評価は検証・テストのサンプルを元データから1件ずつ読み直し、全点で行う</li>
-          <li>1件ずつ処理するので、サンプル数を増やしてもメモリが増えにくい</li>
+          <li>読込で点数の上限を決めて間引ける</li>
+          <li>「学習点の抽出」（ランダム・層化・高値重視）で学習に使う点に印を付けて書き出せる</li>
+          <li>形状の計算はサンプルごとに行うので、サンプル数を増やしてもメモリが増えにくい</li>
         </ul>
       </div>
       <div class="box">
-        <h3>モデルの保存と予測</h3>
+        <h3>学習用データの書き出し</h3>
         <ul>
-          <li>前処理・特徴量・標準化などの手順ごと、1ファイルに保存</li>
-          <li>「モデル・予測」画面で、新しい形状（STL＋座標CSV）を予測。実測の列は不要</li>
-          <li>出力先を Manager の <code>data/results</code> にすると、そのまま閉ループ解析できる</li>
+          <li>X（特徴量）・y（目的変数）・split（学習/検証/テスト）を npz（または CSV）に書き出す</li>
+          <li>処理の手順と、標準化などで fit した値（平均・標準偏差など）を pipeline.json に記録</li>
+          <li>学習の端末では 使い方.md の通りに読み込むだけ。新しい形状にも同じ処理をかけ直せる</li>
         </ul>
       </div>
     </div>
@@ -230,7 +231,7 @@ footer { font-size: 13px; color: var(--muted); border-top: 1px solid var(--line)
         </ul>
       </div>
     </div>
-    <p class="note">画面なしでも使えます: <code>python -m mlab run</code>（実行）、<code>models</code>（保存したモデル）、<code>predict</code>（予測）。</p>
+    <p class="note">画面なしでも使えます: <code>python -m mlab run レシピ.json</code>（書き出しを含むレシピなら、そのまま学習用データができます）。</p>
   </section>
 
   <section>
@@ -240,9 +241,8 @@ footer { font-size: 13px; color: var(--muted); border-top: 1px solid var(--line)
         <h3>確認済み <span class="pill ok">OK</span></h3>
         <ul class="num">
           <li>デモ14サンプル: 全体 69秒、メモリ最大 約400MB</li>
-          <li>デモ50サンプル: 全体 134秒、メモリ最大 約1.05GB、全点評価で R² 0.974</li>
-          <li>保存したモデルで約7.2万点を1.4秒で予測</li>
-          <li>予測CSVを Manager の閉ループ解析で読み込めることを確認</li>
+          <li>デモ50サンプル: 学習まで含めて全体 134秒、メモリ最大 約1.05GB（学習を外した今はさらに軽い）</li>
+          <li>枝ごとの書き出し（npz・CSV・区分ごとのファイル・pipeline.json）を確認</li>
         </ul>
       </div>
       <div class="box">
@@ -250,7 +250,7 @@ footer { font-size: 13px; color: var(--muted); border-top: 1px solid var(--line)
         <ul>
           <li>実際のCAEデータ（STL・CSV）での確認</li>
           <li>Windows 実機での起動確認</li>
-          <li>学習結果を Manager のバージョン管理・予測結果管理へ登録する連携</li>
+          <li>学習の端末で書き出したデータを読み込んだ学習の確認</li>
         </ul>
       </div>
     </div>
@@ -258,7 +258,7 @@ footer { font-size: 13px; color: var(--muted); border-top: 1px solid var(--line)
 
   <section>
     <h2>技術構成</h2>
-    <p>画面は React ＋ TypeScript（three.js で3D、KaTeX で数式）、サーバは FastAPI（WebSocket でリアルタイム通知）、計算は NumPy・SciPy・scikit-learn です。</p>
+    <p>画面は React ＋ TypeScript（React Flow でキャンバス、three.js で3D、KaTeX で数式）、サーバは FastAPI（WebSocket でリアルタイム通知）、計算は NumPy・SciPy・scikit-learn です。</p>
   </section>
 
   <footer>関連ツール: Surrogate Manager（データ・予測結果の管理と閉ループ解析）</footer>

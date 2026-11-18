@@ -17,4 +17,4 @@ export const DETAIL_TABS: [DetailTab, string][] = [
 ]
 
 /** 必要なもの（plugin.py の REQUIRE_LABEL と同じ） */
-export const REQUIRE_LABEL: Record<string, string> = { target: '目的変数', features: '特徴量', split: '分割', models: '学習済みモデル' }
+export const REQUIRE_LABEL: Record<string, string> = { target: '目的変数', features: '特徴量', split: '分割' }

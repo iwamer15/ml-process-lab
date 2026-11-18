@@ -11,14 +11,8 @@ DEFAULT = [
     ("feature/conditions", {}),
     ("analysis/overview", {}),
     ("split/by_sample", {}),
-    ("split/point_sample", {}),
     ("standardize/zscore", {}),
-    ("model/ridge", {}),
-    ("model/hist_gb", {}),
-    ("model/mlp", {}),
-    ("evaluate/metrics", {}),
-    ("evaluate/full_points", {}),
-    ("evaluate/save_model", {}),
+    ("export/dataset", {}),
 ]
 
 

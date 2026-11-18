@@ -22,7 +22,6 @@ from mlab.data import (CACHE_DIR, DATA_DIR, RECIPES_DIR, discover, find_datasets
 from mlab import dataset_spec as DS
 from mlab.demo import make_dataset
 from mlab.recipes import default_recipe
-from mlab import replay as RP
 
 app = FastAPI(title="ML Process Lab", version="0.1.0")
 FRONT = Path(__file__).resolve().parents[1] / "frontend" / "dist"
@@ -68,14 +67,6 @@ class OverridesIn(BaseModel):
 class SpecIn(BaseModel):
     root: str
     text: str
-
-
-class PredictIn(BaseModel):
-    model_file: str
-    sample_path: str = ""      # サンプルのフォルダか結果 CSV（root と name を使う場合は空）
-    root: str = ""             # データのフォルダ（データセットの組み立てどおりに STL を使う）
-    name: str = ""             # そのフォルダのサンプル名
-    out_dir: str = ""
 
 
 class RecipeIn(BaseModel):
@@ -349,32 +340,6 @@ def clear_cache():
         freed = sum(p.stat().st_size for p in CACHE_DIR.rglob("*") if p.is_file())
         shutil.rmtree(CACHE_DIR, ignore_errors=True)
     return {"freed_mb": round(freed / 1e6, 1)}
-
-
-# ── 保存したモデル・予測 ─────────────────────
-SM_RESULTS = Path.home() / "surrogate-manager" / "data" / "results"
-
-
-@app.get("/api/models")
-def models():
-    return RP.list_models()
-
-
-@app.get("/api/output_dirs")
-def output_dirs():
-    """予測 CSV の出力先の候補。surrogate-manager があれば、その「フィールド可視化」で開ける場所を出す。"""
-    out = [{"path": str(RP.RESULTS_DIR), "label": "ml-process-lab の data/results"}]
-    if SM_RESULTS.parent.exists():
-        out.insert(0, {"path": str(SM_RESULTS), "label": "surrogate-manager の data/results（フィールド可視化で開ける）"})
-    return out
-
-
-@app.post("/api/predict")
-def predict(body: PredictIn):
-    try:
-        return RP.predict(body.model_file, body.sample_path, body.out_dir, body.root, body.name)
-    except (ValueError, OSError, KeyError) as e:
-        bad(str(e))
 
 
 # ── レシピ ────────────────────────────────

@@ -108,7 +108,7 @@ def validate(steps: list[dict]) -> dict[str, list[dict]]:
     for s in order:
         e = reg.get(s["key"])
         base = after.get(s["parent"]) if s["parent"] else None
-        have = dict(base["have"]) if base else {"target": False, "features": False, "split": False, "models": False}
+        have = dict(base["have"]) if base else {"target": False, "features": False, "split": False}
         seen_keys = dict(base["seen"]) if base else {}
         after[s["uid"]] = {"have": have, "seen": seen_keys}
         if not s["enabled"]:
@@ -126,22 +126,30 @@ def validate(steps: list[dict]) -> dict[str, list[dict]]:
             have["target"] = True
         for need in plug.needs():
             if not have.get(need, True):
-                level = "error" if need in ("models", "features") else "warn"
+                level = "error" if need == "features" else "warn"
                 msgs.append({"level": level, "message": f"上流に{PL.REQUIRE_LABEL[need]}がありません"})
         # 変換のパラメータは学習データだけで決めるのが原則（分割より前だと全データで決まる＝データリーク）
         if cat in ("standardize", "normalize", "reduce") and not have["split"]:
             msgs.append({"level": "warn", "message": "分割より前にあるため、検証・テストのデータもパラメータの計算に入ります（データリーク）"})
-        if cat == "model" and not have["split"]:
-            msgs.append({"level": "warn", "message": "分割が無いので、学習したデータで精度を見ることになります"})
+        if cat == "export" and not have["split"]:
+            msgs.append({"level": "warn", "message": "分割が無いので、学習・検証・テストの区分なしで書き出します"})
         # このステップの後にそろうもの
         if cat == "feature" or (cat == "select" and (s.get("params") or {}).get("add_features")):
             have["features"] = True
         if cat == "split":
             have["split"] = True
-        if cat == "model":
-            have["models"] = True
         if msgs:
             out[s["uid"]] = msgs
+    # 書き出しの出力先が重なっていないか（後で実行した方で上書きされる）
+    dest: dict[str, list[str]] = {}
+    for s in order:
+        if s["enabled"] and s["category"] == "export":
+            pp = s["params"]
+            dest.setdefault(f'{pp.get("out_dir") or ""}|{pp.get("name") or ""}', []).append(s["uid"])
+    for uids in dest.values():
+        if len(uids) > 1:
+            for u in uids:
+                out.setdefault(u, []).append({"level": "warn", "message": "同じ名前・出力先の書き出しがほかにもあります（後で実行した方で上書きされます。名前を変えてください）"})
     for s in orphans:
         msg = ("読込につながっていません（左の点から線を引いて、入力元のステップにつないでください）"
                if s["category"] != "load" else "読込がつながりの輪の中にあります")
@@ -157,7 +165,7 @@ def views_of(frame: Frame | None) -> dict | None:
         return None
     return {"samples": frame.sample_names(), "cols": frame.names, "extra": list(frame.extra),
             "target": frame.target is not None, "target_name": frame.target_name,
-            "preds": list(frame.meta.get("pred", {})), "rows": frame.n,
+            "rows": frame.n,
             "split": frame.split is not None}
 
 
@@ -174,8 +182,6 @@ def table_of(frame: Frame, offset: int = 0, limit: int = 100, sample: str = "", 
         cols.append((frame.target_name, "目的変数", frame.target))
     cols += [(c, "特徴量", v) for c, v in frame.cols.items()]
     cols += [(c, "使わない列", v) for c, v in frame.extra.items()]
-    for m, v in frame.meta.get("pred", {}).items():
-        cols.append((f"予測: {m}", "予測", v))
     if sort:
         hit = next((v for n, _, v in cols if n == sort), None)
         if hit is not None:
@@ -311,6 +317,7 @@ class Run:
             self.emit("step", uid=uid, status="error", error=str(e))
             raise
         token = plug.cache_token(s["params"]) if hasattr(plug, "cache_token") else None
+        prev_chain = chain
         chain = _h({"prev": chain, "key": s["key"], "v": plug.version, "p": s["params"], "tok": token})
         hit = _CACHE.get(chain)
         if hit:
@@ -347,6 +354,12 @@ class Run:
             out.meta = {**out.meta, "replay": list(out.meta.get("replay", [])) + [(s["key"], dict(s["params"]))]}
         live = dict(self.state[uid]["live"])
         fields = {k: v for k, v in self.fields.items() if k == f"live:{uid}"}
+        if token is not None or hasattr(plug, "cache_token"):
+            # 外のファイルに書くステップ（書き出しなど）は、書いたあとの状態でキャッシュの鍵を作り直す。
+            # → 同じ設定で実行し直したら書き直さず、ファイルを消したり書き換えたりしたら書き出し直す
+            after = plug.cache_token(s["params"])
+            if after != token:
+                chain = _h({"prev": prev_chain, "key": s["key"], "v": plug.version, "p": s["params"], "tok": after})
         _CACHE[chain] = {"frame": out, "report": rep.to_dict(), "elapsed": el, "live": live, "fields": fields}
         while len(_CACHE) > CACHE_MAX:
             _CACHE.popitem(last=False)
@@ -408,14 +421,6 @@ class Run:
             v = fr.inverse_target(fr.target[rows])
         elif col == "__split__":
             v = fr.split[rows] if fr.split is not None else np.zeros(len(rows))
-        elif col.startswith("__pred__:") or col.startswith("__err__:"):
-            m = col.split(":", 1)[1]
-            pred = fr.meta.get("pred", {}).get(m)
-            if pred is None:
-                raise ValueError(f"モデル '{m}' の予測がありません（評価のステップで作られます）")
-            v = pred[rows]
-            if col.startswith("__err__"):
-                v = v - fr.meta["y_true"][rows]
         elif col in fr.cols:
             v = fr.cols[col][rows]
         elif col in fr.extra:

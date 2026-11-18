@@ -41,6 +41,7 @@ interface Props {
   selected: string | null
   running: boolean
   onSelect: (uid: string) => void
+  onPaneClick: () => void                   // 空いた所を押した（設定パネルを閉じる）
   onAdd: (key: string, opt: AddOpt) => string | null
   onConnect: (source: string, target: string) => boolean
   onDisconnect: (target: string) => void
@@ -192,7 +193,7 @@ function Canvas(p: Props) {
           <button disabled={!p.canRedo || p.running} onClick={p.onRedo} title="やり直し（Ctrl+Shift+Z / Ctrl+Y）">↷</button>
           <button onClick={() => { p.onArrange(); fit() }} title="つながりに沿って並べ直す（枝は下の段へ）">⇶ 整列</button>
           <button onClick={fit} title="全体が見えるように拡大縮小">⤢ 全体</button>
-          <button className={branches ? s.tbHot : ''} onClick={p.onCompare} title="評価のステップの結果を枝ごとに並べる">⑂ 枝の比較</button>
+          <button className={branches ? s.tbHot : ''} onClick={p.onCompare} title="枝ごとに、最後のステップの結果（行数・列数・書き出し先など）を並べる">⑂ 枝の比較</button>
           <span className={s.hint}>右の点 → 左の点で接続 ／ 右の点を空いた所へ引く・ダブルクリックで追加 ／ Delete で削除・Ctrl+Z で戻す</span>
         </div>
       <div className={s.canvas} onDoubleClick={(e) => {
@@ -205,6 +206,7 @@ function Canvas(p: Props) {
           nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes}
           onNodesChange={onNodesChange} onEdgesChange={onEdgesChange}
           onNodeClick={(_, n) => { clicked.current = n.id; p.onSelect(n.id) }}
+          onPaneClick={p.onPaneClick}
           onNodeDragStop={(_, _n, dragged) => p.onPositions(Object.fromEntries(dragged.map((n) => [n.id, n.position])))}
           onConnect={(c) => { if (c.source && c.target) p.onConnect(c.source, c.target) }}
           onConnectEnd={onConnectEnd} isValidConnection={isValidConnection}

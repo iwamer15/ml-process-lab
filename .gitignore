@@ -8,4 +8,5 @@ data/.cache/
 data/demo*/
 data/results/
 data/models/
+data/exports/
 archive

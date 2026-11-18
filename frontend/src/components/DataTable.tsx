@@ -1,6 +1,6 @@
 /**
  * 「データ」タブ: そのステップの入力（処理前）／出力（処理後）の表を、行 × 列のまま見る。
- * 列は役割ごとに色分け（座標・目的変数・特徴量・使わない列・予測）。列名を押すと並べ替え。
+ * 列は役割ごとに色分け（座標・目的変数・特徴量・使わない列）。列名を押すと並べ替え。
  * 1 ページ 100 行。データはサーバ側（runner.table_of）で切り出して送る。
  */
 import { useEffect, useState } from 'react'
@@ -10,7 +10,7 @@ import { fmt } from './Charts'
 import s from './DataTable.module.css'
 
 const PAGE = 100
-const ROLE_CLASS: Record<string, string> = { 座標: 'r_xyz', 目的変数: 'r_target', 特徴量: 'r_feat', 使わない列: 'r_extra', 予測: 'r_pred', 情報: 'r_info' }
+const ROLE_CLASS: Record<string, string> = { 座標: 'r_xyz', 目的変数: 'r_target', 特徴量: 'r_feat', 使わない列: 'r_extra', 情報: 'r_info' }
 
 interface Props {
   runId: string
@@ -65,7 +65,7 @@ export function DataTable({ runId, refId, viewsIn, viewsOut, modifies }: Props) 
         </span>
       </div>
       <div className={s.legend}>
-        {['座標', '目的変数', '特徴量', '使わない列', '予測'].map((r) => <span key={r} className={s[ROLE_CLASS[r]]}>{r}</span>)}
+        {['座標', '目的変数', '特徴量', '使わない列'].map((r) => <span key={r} className={s[ROLE_CLASS[r]]}>{r}</span>)}
         <span className={s.muted}>列名を押すと並べ替え</span>
       </div>
       {err && <div className={s.error}>{err}</div>}

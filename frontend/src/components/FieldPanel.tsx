@@ -16,10 +16,6 @@ function optionsOf(ref: string, v: Views | null, live?: LiveField): Opt[] {
   const out: Opt[] = []
   if (live) out.push({ id: 'live', label: `🔴 ${live.name}（リアルタイム）`, ref: live.fid, col: '', mode: 'seq', live: true })
   if (!v) return out
-  for (const m of v.preds) {
-    out.push({ id: `pred:${m}`, label: `予測: ${m}`, ref, col: `__pred__:${m}`, mode: 'seq' })
-    out.push({ id: `err:${m}`, label: `誤差（予測 − 実測）: ${m}`, ref, col: `__err__:${m}`, mode: 'div' })
-  }
   if (v.target) {
     out.push({ id: 'target', label: `目的変数 ${v.target_name}`, ref, col: '__target__', mode: 'seq' })
     out.push({ id: 'target_raw', label: `目的変数 ${v.target_name}（元の単位）`, ref, col: '__target_raw__', mode: 'seq' })

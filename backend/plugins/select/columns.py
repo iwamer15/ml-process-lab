@@ -64,6 +64,6 @@ class Columns(Plugin):
             r.info("変更: " + " ／ ".join(changes))
         else:
             r.info("変更はありません（設定タブで目的変数や特徴量を選んでください）")
-        if f.models or f.transforms:
-            r.note("学習や標準化の後で列の役割を変えています。その後のステップで使われるのは変更後の列です")
+        if f.transforms:
+            r.note("標準化・正規化の後で列の役割を変えています。その後のステップで使われるのは変更後の列です")
         return f

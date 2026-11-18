@@ -34,9 +34,9 @@ CATEGORIES = [
     ("standardize", "標準化", "平均とばらつきをそろえる"),
     ("normalize", "正規化", "値の範囲や分布の形を整える"),
     ("reduce", "次元削減", "特徴量をまとめて数を減らす"),
-    ("model", "学習", "モデルを学習する"),
-    ("evaluate", "評価", "精度を確かめる"),
+    ("export", "書き出し", "処理後のデータと処理の手順を、学習用のファイルに書き出す"),
 ]
+# 学習・評価はこのツールでは扱わない（学習は別の端末で行う）。外した分類のプラグインは archive/ に保管
 CATEGORY_INDEX = {k: i for i, (k, _, _) in enumerate(CATEGORIES)}
 
 # 実行すると「結果」タブに何が出るか（画面の実行前の案内）。手法ごとに outputs を書けば、そちらが優先
@@ -51,22 +51,20 @@ CATEGORY_OUTPUTS = {
     "standardize": [],   # 列ごとの変換は COLUMN_OUTPUTS
     "normalize": [],
     "reduce": ["寄与率と累積寄与率", "主成分の中身（各列の重み）", "主成分の散布図"],
-    "model": ["学習曲線（実行中もリアルタイムに更新）", "学習・検証データの RMSE と学習時間",
-              "学習中の予測を 3D で途中経過表示", "過学習の注意（検証の誤差が離れたとき）"],
-    "evaluate": ["評価の表とグラフ"],
+    "export": ["書き出したファイルの一覧（場所・大きさ）", "区分ごとの行数", "学習の端末での読み込み方"],
 }
 # 分類ごとの「動くために必要なもの」（手法ごとに requires を書けばそちらが優先）
-#   target … 目的変数 / features … 特徴量 / split … 学習・検証・テストの分割 / models … 学習済みモデル
+#   target … 目的変数 / features … 特徴量 / split … 学習・検証・テストの分割
 CATEGORY_REQUIRES = {
     "split": ["target"],
     "standardize": ["features"],
     "normalize": ["features"],
     "reduce": ["features"],
-    "model": ["features", "target"],
-    "evaluate": ["models"],
+    "export": ["features", "target"],
 }
-REQUIRE_LABEL = {"target": "目的変数", "features": "特徴量", "split": "分割", "models": "学習済みのモデル"}
-# 保存したモデルで予測するときに、同じ処理をかけ直す分類（行を減らす処理は手法ごとに replay=False にする）
+REQUIRE_LABEL = {"target": "目的変数", "features": "特徴量", "split": "分割"}
+# 書き出す「処理の手順」に記録する分類（学習の端末で新しいデータに同じ処理をかけ直すため。
+# 行を減らす処理は手法ごとに replay=False にする）
 REPLAY_CATEGORIES = ("select", "preprocess", "feature")
 
 COLUMN_OUTPUTS = ["fit で求めた値（平均・標準偏差など）の表", "処理前 → 処理後の統計表", "箱ひげ図（処理前 / 処理後）",
@@ -131,7 +129,7 @@ class Plugin:
     outputs: list[str] = []    # 実行すると結果タブに何が出るか（空なら分類ごとの既定）
     single: bool = False       # パイプラインに 1 つまで
     requires: list[str] | None = None   # 動くために必要なもの（None なら分類ごとの既定 CATEGORY_REQUIRES）
-    replay: bool | None = None          # 保存モデルでの予測時にかけ直すか（None なら分類で決める）
+    replay: bool | None = None          # 書き出す「処理の手順」に入れるか（None なら分類で決める）
 
     key: str = ""              # 読み込み時に自動で付く（"分類/ファイル名"）
     version: int = 0           # ファイルの更新時刻（キャッシュの判定用）

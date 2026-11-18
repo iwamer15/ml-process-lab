@@ -15,11 +15,9 @@ backend/
 │   ├── dataset_spec.py    # 結果 CSV と STL の対応付け（surrogate-manager と共通のファイル）
 │   ├── geometry.py        # 形状の計算（距離変換）
 │   ├── featutil.py        # 特徴量プラグイン共通の結果表示
-│   ├── modeling.py        # 学習プラグイン共通（学習曲線・学習中の 3D・元の単位での誤差）
-│   ├── replay.py          # 保存モデルでの予測・全点評価（学習時と同じ処理をかけ直す）
 │   ├── recipes.py         # 既定のレシピ
 │   ├── demo.py            # デモデータの生成
-│   └── __main__.py        # CLI（python -m mlab run / models / predict）
+│   └── __main__.py        # CLI（python -m mlab run）
 └── plugins/<分類>/*.py     # 手法（1 ファイル 1 手法）。_template_*.py はひな形
 
 frontend/src/
@@ -28,9 +26,9 @@ frontend/src/
 ├── useRun.ts              # 実行の状態（WebSocket でリアルタイムに受け取る）
 ├── api.ts / types.ts      # API の呼び出しと型（server.py と対応）
 ├── constants.ts           # 表示用の定数（状態名・タブ）
-├── pages/                 # PipelinePage / ModelsPage / LibraryPage
+├── pages/                 # PipelinePage（キャンバス＋右のドロワー）/ LibraryPage
 └── components/
-    ├── pipeline/          # PipelineCanvas（React Flow のキャンバス・追加メニュー）/ BranchCompare（枝の比較）/ StepDetail（下の詳細）/ StepPreview / DemoBox
+    ├── pipeline/          # PipelineCanvas（React Flow のキャンバス・追加メニュー）/ BranchCompare（枝の比較）/ StepDetail（ドロワーの中身）/ StepPreview / DemoBox
     ├── DataTable.tsx      # 「データ」タブ（処理前／後の表）
     ├── DatasetPanel.tsx   # データセットの組み立て（STL の個別指定・dataset.yml のルール）
     ├── Charts.tsx         # 結果のグラフ（report.py の種類ごとに描く）
@@ -44,8 +42,8 @@ frontend/src/
 データのフォルダ ──(dataset_spec.py)──▶ サンプル一覧（CSV・STL・条件）
       │
       ▼ 読込プラグイン
-   Frame ─▶ 選択・前処理・特徴量・分析・分割 ─┬─▶ 標準化 A ─▶ 学習 ─▶ 評価     （線でつないだ木。枝ごとに実行）
-                                              └─▶ 正規化 B ─▶ 学習 ─▶ 評価
+   Frame ─▶ 選択・前処理・特徴量・分析・分割 ─┬─▶ 標準化 A ─▶ 書き出し（dataset）     （線でつないだ木。枝ごとに実行）
+                                              └─▶ 正規化 B ─▶ 書き出し（dataset_2）
              （各ステップは親の出力 Frame を入力にして新しい Frame を返す。runner.py が前後の Frame を持つので比較・3D・表ができる）
 ```
 
@@ -57,8 +55,12 @@ frontend/src/
   上流で満たされるか、`single`（1 回だけ）の重複、分割より前の標準化・正規化・次元削減（リーク）、読込につながっていないノードを見る。
 - 各ステップの結果は「上流の設定＋プラグインのファイル更新時刻」のハッシュでキャッシュする（runner.py）。
   設定を変えたステップの下流だけ計算し直す（枝を足しても、共通の上流やほかの枝は計算し直さない）。
-- 選択・前処理・特徴量の手順は Frame に記録し（meta["replay"]。プラグインの `replay` で個別に外せる）、保存したモデルでの予測・全点評価で同じ処理をかけ直す（replay.py）。
-- 標準化・正規化は Frame.transforms に記録し、予測値を元の単位に戻すのに使う。
+- 選択・前処理・特徴量の手順は Frame に記録し（meta["replay"]。プラグインの `replay` で個別に外せる）、
+  標準化・正規化・PCA の fit した値は Frame.transforms に記録する。書き出し（plugins/export/dataset.py）がこの 2 つを
+  pipeline.json に書き、学習の端末で新しいデータに同じ処理をかけたり、予測値を元の単位に戻したりするのに使う。
+- 外のファイルに書くステップは `cache_token`（出力ファイルの更新時刻）をキャッシュの鍵に入れ、書いたあとの状態で鍵を作り直す
+  （同じ設定なら書き直さない・ファイルを消したら書き出し直す）。
+- 学習・評価・予測の機能は外した（学習は別の端末で行う）。ローカルの `archive/training-2026-11-19/` と git の履歴に残っている。
 
 ## よくある変更と直す場所
 

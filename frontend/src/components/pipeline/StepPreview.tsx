@@ -2,7 +2,7 @@
  * 実行前の案内（結果・3D・比較タブで、まだ結果が無いときに表示）。
  *
  * - 実行すると何が出るか（手法の outputs。backend の plugin.py / 各プラグインに書いてある）
- * - 「▶ このステップまで実行」: 後ろの学習などを待たずに、このステップまでの結果を見る
+ * - 「▶ このステップまで実行」: 下流の重い処理やほかの枝を待たずに、このステップまでの結果を見る
  * - 「データ読込」では、読み込む前のデータの概要（サンプル数・STL の対応状況・列）をその場で表示
  */
 import { useEffect, useState } from 'react'
@@ -68,7 +68,7 @@ export function StepPreview({ def, reason, root, running, onRunUpTo, onShow3D }:
       {onRunUpTo && (
         <div className={s.rowInline}>
           <button className={`${s.btn} ${s.primaryLight}`} disabled={running} onClick={onRunUpTo}>▶ このステップまで実行</button>
-          <span className={s.muted}>後ろの学習などを待たずに、ここまでの結果だけを見られます（全体の実行は右上の「▶ 実行」）</span>
+          <span className={s.muted}>下流やほかの枝を待たずに、ここまでの結果だけを見られます（全体の実行は右上の「▶ 実行」）</span>
         </div>
       )}
     </div>
