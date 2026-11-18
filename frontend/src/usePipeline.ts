@@ -2,15 +2,18 @@
  * パイプラインの「組み立て」状態を持つフック（実行の状態は useRun.ts）。
  *
  * - 手法の一覧（catalog）の読み込み・読み直し（ファイルを編集して画面に戻ると自動で読み直す）
- * - ステップの追加・並べ替え・ON/OFF・削除・パラメータ変更
+ * - ステップの挿入（好きな位置）・並べ替え（ドラッグ）・手法の切り替え・ON/OFF・削除・パラメータ変更
+ *   並びは自由（読込だけは先頭）。順番の点検はサーバの /api/validate に任せ、結果を warnings に持つ
  * - ブラウザへの保存（次に開いたとき同じ構成で始まる）
  */
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { api, errMsg } from './api'
-import type { Catalog, StepConfig } from './types'
+import type { Catalog, StepConfig, StepWarning } from './types'
 
 /** ブラウザに保存するキー。構成の形を変えたら番号を上げる（古い保存は読まれなくなる） */
-const STORAGE_KEY = 'mlab.steps.v2'
+const STORAGE_KEY = 'mlab.steps.v3'   // v3: 並びが自由になった
+
+const isLoad = (key: string) => key.startsWith('load/')
 
 export function newUid() { return 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5) }
 
@@ -23,7 +26,6 @@ export function usePipeline() {
   const [error, setError] = useState<string | null>(null)
 
   const defs = useMemo(() => new Map((catalog?.plugins ?? []).map((p) => [p.key, p])), [catalog])
-  const catIndex = useMemo(() => new Map((catalog?.categories ?? []).map((c, i) => [c.key, i])), [catalog])
 
   const loadCatalog = useCallback(async (reload = false, retries = 0): Promise<Catalog | null> => {
     try {
@@ -68,27 +70,42 @@ export function usePipeline() {
 
   const remove = useCallback((uid: string) => setSteps((ss) => ss.filter((x) => x.uid !== uid)), [])
 
-  /** 手法を追加する。分類の順番を守るため、同じ分類の最後に入れる。追加したステップの uid を返す */
-  function add(key: string): string | null {
-    const d = defs.get(key)
-    if (!d) return null
-    const st: StepConfig = { uid: newUid(), key, enabled: true, params: Object.fromEntries(d.params.map((p) => [p.name, p.default])) }
+  const defaultsOf = (key: string) => Object.fromEntries((defs.get(key)?.params ?? []).map((p) => [p.name, p.default]))
+
+  /** 手法を at 番目に差し込む（省略で末尾）。読込より前には入れない。追加したステップの uid を返す */
+  function add(key: string, at?: number): string | null {
+    if (!defs.get(key)) return null
+    const st: StepConfig = { uid: newUid(), key, enabled: true, params: defaultsOf(key) }
     setSteps((ss) => {
-      const ci = catIndex.get(d.category) ?? 99
-      const at = ss.findIndex((x) => (catIndex.get(defs.get(x.key)?.category ?? '') ?? 99) > ci)
-      return at < 0 ? [...ss, st] : [...ss.slice(0, at), st, ...ss.slice(at)]
+      const pos = Math.max(at ?? ss.length, ss.length && isLoad(ss[0].key) ? 1 : 0)
+      return [...ss.slice(0, pos), st, ...ss.slice(pos)]
     })
     return st.uid
   }
 
-  /** 同じ分類の中でだけ上下に動かす（分類をまたぐと処理の順番が壊れるため） */
-  function move(uid: string, dir: -1 | 1) {
+  /** ステップを to 番目に動かす（ドラッグで並べ替え）。読込は先頭から動かさない */
+  function moveTo(uid: string, to: number) {
     setSteps((ss) => {
-      const i = ss.findIndex((x) => x.uid === uid), j = i + dir
-      if (j < 0 || j >= ss.length || defs.get(ss[i].key)?.category !== defs.get(ss[j].key)?.category) return ss
-      const o = [...ss]; [o[i], o[j]] = [o[j], o[i]]; return o
+      const i = ss.findIndex((x) => x.uid === uid)
+      if (i < 0 || isLoad(ss[i].key)) return ss
+      const o = ss.filter((x) => x.uid !== uid)
+      const pos = Math.max(Math.min(to > i ? to - 1 : to, o.length), o.length && isLoad(o[0].key) ? 1 : 0)
+      return [...o.slice(0, pos), ss[i], ...o.slice(pos)]
     })
   }
+
+  /** 同じ分類の別の手法に切り替える（設定は新しい手法の既定値に戻る） */
+  function changeMethod(uid: string, key: string) {
+    setSteps((ss) => ss.map((x) => (x.uid === uid ? { ...x, key, params: defaultsOf(key) } : x)))
+  }
+
+  // ── 順番の点検（並びや設定が変わったら、少し待ってサーバに問い合わせる） ──
+  const [warnings, setWarnings] = useState<Record<string, StepWarning[]>>({})
+  useEffect(() => {
+    if (!steps.length) return
+    const t = setTimeout(() => { api.validate(steps).then(setWarnings).catch(() => {}) }, 300)
+    return () => clearTimeout(t)
+  }, [steps, catalog])
 
   function applyDefaultRecipe() {
     if (catalog) setSteps(catalog.default_recipe.map((x) => ({ ...x, uid: newUid() })))
@@ -97,6 +114,6 @@ export function usePipeline() {
   /** 読込ステップのデータのフォルダ（画面のあちこちで使う） */
   const root = String(steps.find((x) => x.key.startsWith('load/'))?.params.root ?? '')
 
-  return { catalog, defs, steps, setSteps, error, setError, loadCatalog, root,
-           setParam, setEnabled, remove, add, move, applyDefaultRecipe }
+  return { catalog, defs, steps, setSteps, error, setError, loadCatalog, root, warnings,
+           setParam, setEnabled, remove, add, moveTo, changeMethod, applyDefaultRecipe }
 }

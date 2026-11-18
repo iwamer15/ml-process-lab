@@ -11,7 +11,10 @@ export const RUN_STATUS_LABEL: Record<string, string> = {
 }
 
 /** ステップ詳細のタブ */
-export type DetailTab = 'result' | '3d' | 'doc' | 'params' | 'compare' | 'code'
+export type DetailTab = 'result' | 'data' | '3d' | 'doc' | 'params' | 'compare' | 'code'
 export const DETAIL_TABS: [DetailTab, string][] = [
-  ['result', '結果'], ['3d', '3D'], ['doc', '解説'], ['params', '設定'], ['compare', '比較'], ['code', 'コード'],
+  ['params', '設定'], ['result', '結果'], ['data', 'データ'], ['3d', '3D'], ['compare', '比較'], ['doc', '解説'], ['code', 'コード'],
 ]
+
+/** 必要なもの（plugin.py の REQUIRE_LABEL と同じ） */
+export const REQUIRE_LABEL: Record<string, string> = { target: '目的変数', features: '特徴量', split: '分割', models: '学習済みモデル' }

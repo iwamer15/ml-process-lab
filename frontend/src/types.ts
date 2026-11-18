@@ -1,7 +1,7 @@
 export interface ParamSpec {
   name: string
   label: string
-  type: 'number' | 'int' | 'bool' | 'select' | 'multiselect' | 'text' | 'path' | 'column' | 'columns'
+  type: 'number' | 'int' | 'bool' | 'select' | 'multiselect' | 'text' | 'path' | 'column' | 'columns' | 'anycolumn' | 'anycolumns'
   default: unknown
   help?: string
   options?: [string, string][]
@@ -25,6 +25,18 @@ export interface PluginDef {
   kind: 'column' | 'plain'
   file: string
   outputs: string[]        // 実行すると結果タブに出るもの（実行前の案内）
+  requires: string[]       // 動くために必要なもの（target / features / split / models）
+}
+
+/** 実行前の順番の点検結果（/api/validate） */
+export interface StepWarning { level: 'error' | 'warn'; message: string }
+
+/** 「データ」タブの表（/api/runs/{id}/table） */
+export interface TablePage {
+  total: number
+  offset: number
+  columns: { name: string; role: string }[]
+  rows: (string | number)[][]
 }
 
 export interface Category { key: string; label: string; desc: string }

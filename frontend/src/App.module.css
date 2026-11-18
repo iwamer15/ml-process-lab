@@ -11,7 +11,6 @@
 .errBadge { font-style: normal; background: var(--err); color: white; border-radius: 999px; padding: 0 6px; margin-left: 6px; font-size: 11px; }
 .actions { margin-left: auto; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .select, .btn { padding: 6px 12px; border: 1px solid #334155; border-radius: 6px; background: #1e293b; color: white; font-size: 12.5px; }
-.main .btn, .lib .btn, .detail .btn { background: white; color: var(--text); border-color: var(--border); }
 .btn:disabled { opacity: 0.5; cursor: default; }
 .primary { background: var(--primary) !important; border-color: var(--primary) !important; color: white !important; font-weight: 700; padding: 6px 18px; }
 .danger { background: #b91c1c !important; border-color: #b91c1c !important; font-weight: 700; }
@@ -25,39 +24,13 @@
 .prog i.progErr { background: var(--err); }
 .runErr { color: var(--err); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-.main { flex: 1; min-height: 0; display: grid; grid-template-columns: 320px minmax(0, 1fr); }
-.flow { overflow-y: auto; padding: 12px 10px 40px 14px; border-right: 1px solid var(--border); background: #f8fafc; display: flex; flex-direction: column; gap: 8px; }
-.lane { border-left: 3px solid var(--lane); padding-left: 8px; display: flex; flex-direction: column; gap: 5px; }
-.laneHead { display: flex; align-items: center; gap: 7px; }
-.laneNo { width: 19px; height: 19px; border-radius: 50%; background: var(--lane); color: white; font-size: 10.5px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
-.laneName { font-weight: 700; font-size: 13px; }
-.add { margin-left: auto; font-size: 11.5px; padding: 2px 4px; border: 1px dashed #94a3b8; border-radius: 5px; background: white; color: var(--primary); max-width: 130px; }
-.laneEmpty { font-size: 11px; color: #94a3b8; }
-.missing { font-size: 11.5px; color: var(--err); }
-.missing button { margin-left: 6px; font-size: 11px; }
 
-.card { display: flex; gap: 8px; align-items: flex-start; background: white; border: 1px solid var(--border); border-radius: 7px; padding: 6px 8px; cursor: pointer; box-shadow: var(--shadow); }
-.card:hover { border-color: #cbd5e1; }
-.cardSel { border-color: var(--primary); box-shadow: 0 0 0 2px rgba(42,120,214,0.2); }
-.cardOff { opacity: 0.5; }
-.dot { width: 9px; height: 9px; border-radius: 50%; background: #cbd5e1; margin-top: 5px; flex-shrink: 0; }
 .st_done { background: var(--ok); }
 .st_running { background: var(--primary); animation: pulse 1s infinite; }
 .st_error { background: var(--err); }
 .st_cancelled, .st_blocked { background: var(--warn); }
 .st_skipped { background: transparent; border: 1px dashed #94a3b8; }
 @keyframes pulse { 50% { opacity: .35; } }
-.cardBody { flex: 1; min-width: 0; }
-.cardTitle { font-size: 12.5px; font-weight: 600; }
-.cardMeta { display: flex; gap: 6px; flex-wrap: wrap; font-size: 11px; color: var(--muted); }
-.cached { color: #0f766e; }
-.dirty { color: #c2410c; font-weight: 600; }
-.cardProg { height: 3px; background: #e2e8f0; border-radius: 2px; margin-top: 3px; overflow: hidden; }
-.cardProg i { display: block; height: 100%; background: var(--primary); transition: width .3s; }
-.cardMsg { font-size: 10.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cardOps { display: flex; align-items: center; gap: 1px; }
-.cardOps button { border: none; background: transparent; color: #94a3b8; width: 18px; height: 20px; border-radius: 4px; font-size: 12px; }
-.cardOps button:hover:not(:disabled) { background: #f1f5f9; color: var(--text); }
 
 .detail { overflow-y: auto; min-height: 0; padding: 14px 20px 60px; display: flex; flex-direction: column; gap: 10px; }
 .placeholder { color: var(--muted); font-size: 13px; padding: 20px 0; }
@@ -103,11 +76,7 @@
 .libCard header { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
 .libCard header code { font-size: 10.5px; color: #94a3b8; }
 
-@media (max-width: 1000px) {
-  .main { grid-template-columns: 1fr; overflow-y: auto; }
-  .flow { border-right: none; overflow: visible; }
-  .detail { overflow: visible; }
-}
+
 
 .modelTable { border-collapse: collapse; font-size: 12.5px; width: 100%; margin-top: 4px; }
 .modelTable th { text-align: left; background: #f1f5f9; padding: 5px 8px; font-weight: 600; }
@@ -126,3 +95,14 @@
 .warnText { color: #92400e; font-size: 12.5px; }
 .primaryLight { background: var(--primary) !important; border-color: var(--primary) !important; color: white !important; font-weight: 600; }
 .previewBox > button { align-self: flex-start; }   /* ボタンを横いっぱいに伸ばさない */
+
+/* ── 処理の詳細の見出し（手法の切り替え・順番の注意） ── */
+.methodTitle { display: flex; align-items: center; }
+.methodSelect { font-size: 18px; font-weight: 700; font-family: inherit; border: 1px solid transparent; border-radius: 6px; padding: 2px 4px; background: transparent; color: var(--text); cursor: pointer; }
+.methodSelect:hover { border-color: var(--border); background: white; }
+.stepWarn { margin-top: 4px; font-size: 12.5px; background: #fef3c7; color: #92400e; border-radius: 6px; padding: 4px 10px; }
+.stepErr { margin-top: 4px; font-size: 12.5px; background: #fee2e2; color: #b91c1c; border-radius: 6px; padding: 4px 10px; }
+
+/* ── パイプライン画面（上: 図 / 下: 詳細） ── */
+.pipeMain { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.pipeMain .detail { flex: 1; }

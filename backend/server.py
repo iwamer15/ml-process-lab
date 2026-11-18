@@ -268,6 +268,12 @@ def start(body: RunIn):
     return r.snapshot()
 
 
+@app.post("/api/validate")
+def validate(body: RunIn):
+    """実行前の順番の点検。{uid: [{level, message}]}（画面のノードに注意として出す）"""
+    return runner.validate([s.model_dump() for s in body.steps])
+
+
 @app.get("/api/runs/{rid}")
 def snapshot(rid: str):
     return get_run(rid).snapshot()
@@ -310,6 +316,17 @@ def field(rid: str, ref: str, which: str = "out", sample: str = "", col: str = "
     except ValueError as e:
         bad(str(e))
     return Response(np.ascontiguousarray(buf).tobytes(), media_type="application/octet-stream")
+
+
+@app.get("/api/runs/{rid}/table")
+def table(rid: str, ref: str, which: str = "out", offset: int = 0, limit: int = 100,
+          sample: str = "", sort: str = "", desc: bool = False):
+    """「データ」タブ用: ステップの入力（in）／出力（out）の表を 1 ページ分。"""
+    try:
+        return get_run(rid).table(ref, which, offset=max(0, offset), limit=min(max(1, limit), 500),
+                                  sample=sample, sort=sort, desc=desc)
+    except ValueError as e:
+        bad(str(e))
 
 
 @app.post("/api/runs/{rid}/compare")

@@ -22,9 +22,11 @@ from .report import Report, rnd
 
 PLUGIN_DIR = Path(__file__).resolve().parents[1] / "plugins"
 
-# 分類（段）。この順番でパイプラインが流れる。
+# 分類。パイプラインは画面で並べた順に流れる（分類は色分けと手法の探しやすさのためで、順番は決めない）。
+# 並べる順番の注意（分割より前の標準化など）は validate() が出す。
 CATEGORIES = [
     ("load", "読込", "データを読み込む"),
+    ("select", "選択", "使う列（目的変数・特徴量）や行を選ぶ"),
     ("preprocess", "前処理", "欠損・外れ値など、データの汚れを取る"),
     ("feature", "特徴量", "形状や条件から、学習に使う列（説明変数）を作る"),
     ("analysis", "分析", "データの関係を観察する（データは変えない）"),
@@ -40,6 +42,7 @@ CATEGORY_INDEX = {k: i for i, (k, _, _) in enumerate(CATEGORIES)}
 # 実行すると「結果」タブに何が出るか（画面の実行前の案内）。手法ごとに outputs を書けば、そちらが優先
 CATEGORY_OUTPUTS = {
     "load": ["サンプル一覧の表（点数・ピッチ・STL・鋳造条件）", "目的変数の分布", "読込時間"],
+    "select": ["選択前後の行数・列数", "列ごとの役割（目的変数・特徴量・使わない）"],
     "preprocess": ["処理した点の数と割合", "サンプル別の内訳"],
     "feature": ["作った特徴量の統計表", "目的変数との相関（棒グラフ）", "列ごとの分布と、目的変数との関係の図",
                 "3D タブで、作った特徴量を形状の上に色で表示"],
@@ -52,6 +55,20 @@ CATEGORY_OUTPUTS = {
               "学習中の予測を 3D で途中経過表示", "過学習の注意（検証の誤差が離れたとき）"],
     "evaluate": ["評価の表とグラフ"],
 }
+# 分類ごとの「動くために必要なもの」（手法ごとに requires を書けばそちらが優先）
+#   target … 目的変数 / features … 特徴量 / split … 学習・検証・テストの分割 / models … 学習済みモデル
+CATEGORY_REQUIRES = {
+    "split": ["target"],
+    "standardize": ["features"],
+    "normalize": ["features"],
+    "reduce": ["features"],
+    "model": ["features", "target"],
+    "evaluate": ["models"],
+}
+REQUIRE_LABEL = {"target": "目的変数", "features": "特徴量", "split": "分割", "models": "学習済みのモデル"}
+# 保存したモデルで予測するときに、同じ処理をかけ直す分類（行を減らす処理は手法ごとに replay=False にする）
+REPLAY_CATEGORIES = ("select", "preprocess", "feature")
+
 COLUMN_OUTPUTS = ["fit で求めた値（平均・標準偏差など）の表", "処理前 → 処理後の統計表", "箱ひげ図（処理前 / 処理後）",
                   "列ごとの前後ヒストグラムと変換カーブ", "散布図（処理前 / 処理後を切り替え）", "3D タブで処理前と処理後を左右に並べて比較"]
 
@@ -113,6 +130,8 @@ class Plugin:
     modifies: bool = True      # データを変えるか（分析系は False）
     outputs: list[str] = []    # 実行すると結果タブに何が出るか（空なら分類ごとの既定）
     single: bool = False       # パイプラインに 1 つまで
+    requires: list[str] | None = None   # 動くために必要なもの（None なら分類ごとの既定 CATEGORY_REQUIRES）
+    replay: bool | None = None          # 保存モデルでの予測時にかけ直すか（None なら分類で決める）
 
     key: str = ""              # 読み込み時に自動で付く（"分類/ファイル名"）
     version: int = 0           # ファイルの更新時刻（キャッシュの判定用）
@@ -126,13 +145,20 @@ class Plugin:
     def run(self, frame: Frame | None, p: dict, ctx: Ctx) -> Frame:
         raise NotImplementedError
 
+    def needs(self) -> list[str]:
+        return list(self.requires) if self.requires is not None else CATEGORY_REQUIRES.get(self.category, [])
+
+    def replays(self) -> bool:
+        return self.replay if self.replay is not None else (self.category in REPLAY_CATEGORIES and self.modifies)
+
     def describe(self) -> dict:
         return {"key": self.key, "name": self.name or self.key, "category": self.category,
                 "summary": self.summary, "how": self.how, "formula": self.formula, "when": self.when,
                 "caution": self.caution, "params": self.all_params(), "modifies": self.modifies,
                 "single": self.single, "kind": "column" if isinstance(self, ColumnTransform) else "plain",
                 "outputs": list(self.outputs) or (COLUMN_OUTPUTS if isinstance(self, ColumnTransform)
-                                                  else CATEGORY_OUTPUTS.get(self.category, []))}
+                                                  else CATEGORY_OUTPUTS.get(self.category, [])),
+                "requires": self.needs()}
 
 
 # ---------------------------------------------------------------------------

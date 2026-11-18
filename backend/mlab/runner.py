@@ -1,6 +1,6 @@
 """パイプラインの実行。
 
-- 分類の順に並べて 1 ステップずつ実行し、出来事（開始・進捗・ログ・途中経過・完了）を events に積む
+- 画面で並べた順に 1 ステップずつ実行し（読込だけは必ず先頭）、出来事（開始・進捗・ログ・途中経過・完了）を events に積む
   → WebSocket でそのまま画面へ流す（リアルタイム表示）
 - 各ステップの入力 Frame と出力 Frame を保持 → 処理前後の比較・3D 表示・別手法との比較に使う
 - 「ここまでの設定（プラグインのファイル更新時刻を含む）」のハッシュで結果をキャッシュし、
@@ -51,7 +51,62 @@ def normalize(steps: list[dict]) -> list[dict]:
         params = {**(e.plugin.defaults() if e and e.plugin else {}), **(s.get("params") or {})}
         out.append({"uid": s.get("uid") or f"s{i}", "key": s.get("key", ""), "enabled": s.get("enabled", True),
                     "params": params, "category": cat})
-    out.sort(key=lambda s: PL.CATEGORY_INDEX.get(s["category"], 99))
+    # 並びは画面のまま。読込だけは必ず先頭に置く（読込より前の処理は動けないため）
+    out.sort(key=lambda s: 0 if s["category"] == "load" else 1)
+    return out
+
+
+def validate(steps: list[dict]) -> dict[str, list[dict]]:
+    """実行前の順番の点検。{uid: [{"level": "error"|"warn", "message": …}]}
+
+    各手法の「必要なもの」（plugin.needs()）が、それより前のステップでそろっているかを順にたどって調べる。
+    止めはしない（error のステップは実行すると失敗する見込み、warn は動くが注意が要る）。
+    """
+    reg = PL.scan()
+    have = {"target": False, "features": False, "split": False, "models": False}
+    out: dict[str, list[dict]] = {}
+    seen_keys: dict[str, int] = {}
+    loads = 0
+    for s in steps:
+        e = reg.get(s.get("key", ""))
+        if not s.get("enabled", True):
+            continue
+        msgs: list[dict] = []
+        if e is None or e.plugin is None:
+            out[s["uid"]] = [{"level": "error", "message": "プラグインが見つからないか、読み込みに失敗しています"}]
+            continue
+        plug = e.plugin
+        cat = plug.category
+        seen_keys[plug.key] = seen_keys.get(plug.key, 0) + 1
+        if plug.single and seen_keys[plug.key] > 1:
+            msgs.append({"level": "warn", "message": f"「{plug.name}」は 1 つだけ置く手法です（後のものが前の結果を上書きします）"})
+        if cat == "load":
+            loads += 1
+            if loads > 1:
+                msgs.append({"level": "error", "message": "読込は 1 つだけ置けます"})
+            have["target"] = True
+        for need in plug.needs():
+            if not have.get(need, True):
+                level = "error" if need in ("models", "features") else "warn"
+                msgs.append({"level": level, "message": f"この前に{PL.REQUIRE_LABEL[need]}がありません"})
+        # 変換のパラメータは学習データだけで決めるのが原則（分割より前だと全データで決まる＝データリーク）
+        if cat in ("standardize", "normalize", "reduce") and not have["split"]:
+            msgs.append({"level": "warn", "message": "分割より前にあるため、検証・テストのデータもパラメータの計算に入ります（データリーク）"})
+        if cat == "model" and not have["split"]:
+            msgs.append({"level": "warn", "message": "分割が無いので、学習したデータで精度を見ることになります"})
+        # このステップの後にそろうもの
+        if cat == "feature" or (cat == "select" and (s.get("params") or {}).get("add_features")):
+            have["features"] = True
+        if cat == "split":
+            have["split"] = True
+        if cat == "model":
+            have["models"] = True
+        if msgs:
+            out[s["uid"]] = msgs
+    if steps and loads == 0:
+        first = next((s["uid"] for s in steps if s.get("enabled", True)), None)
+        if first:
+            out.setdefault(first, []).insert(0, {"level": "error", "message": "先頭に「読込」が必要です"})
     return out
 
 
@@ -63,6 +118,40 @@ def views_of(frame: Frame | None) -> dict | None:
             "target": frame.target is not None, "target_name": frame.target_name,
             "preds": list(frame.meta.get("pred", {})), "rows": frame.n,
             "split": frame.split is not None}
+
+
+def table_of(frame: Frame, offset: int = 0, limit: int = 100, sample: str = "", sort: str = "", desc: bool = False) -> dict:
+    """「データ」タブ用: その時点の表（行 × 列）を 1 ページ分。"""
+    from .frame import SPLIT_NAMES
+    rows = np.arange(frame.n)
+    if sample:
+        names = frame.sample_names()
+        if sample in names:
+            rows = np.flatnonzero(frame.sid == names.index(sample))
+    cols: list[tuple[str, str, np.ndarray]] = [("x", "座標", frame.xyz[:, 0]), ("y", "座標", frame.xyz[:, 1]), ("z", "座標", frame.xyz[:, 2])]
+    if frame.target is not None:
+        cols.append((frame.target_name, "目的変数", frame.target))
+    cols += [(c, "特徴量", v) for c, v in frame.cols.items()]
+    cols += [(c, "使わない列", v) for c, v in frame.extra.items()]
+    for m, v in frame.meta.get("pred", {}).items():
+        cols.append((f"予測: {m}", "予測", v))
+    if sort:
+        hit = next((v for n, _, v in cols if n == sort), None)
+        if hit is not None:
+            o = np.argsort(np.asarray(hit)[rows], kind="stable")
+            rows = rows[o[::-1] if desc else o]
+    page = rows[offset: offset + limit]
+    names = frame.sample_names()
+    data = []
+    for i in page:
+        r = [names[int(frame.sid[i])]]
+        if frame.split is not None:
+            r.append(SPLIT_NAMES[int(frame.split[i])])
+        r += [float(v[i]) for _, _, v in cols]
+        data.append(r)
+    head = [{"name": "サンプル", "role": "情報"}] + ([{"name": "区分", "role": "情報"}] if frame.split is not None else [])
+    head += [{"name": n, "role": role} for n, role, _ in cols]
+    return {"total": int(len(rows)), "offset": offset, "columns": head, "rows": data}
 
 
 class Run:
@@ -185,8 +274,8 @@ class Run:
                 self.emit("step", uid=uid, status="error", error=str(e))
                 raise
             el = time.perf_counter() - t0
-            if plug.category in ("preprocess", "feature") and plug.modifies:
-                # 予測・全点評価のときに同じ処理をかけ直すため、手順を記録しておく
+            if plug.replays():
+                # 予測・全点評価のときに同じ処理をかけ直すため、手順を記録しておく（行を減らす絞り込みなどは記録しない）
                 out.meta = {**out.meta, "replay": list(out.meta.get("replay", [])) + [(s["key"], dict(s["params"]))]}
             live = dict(self.state[uid]["live"])
             fields = {k: v for k, v in self.fields.items() if k == f"live:{uid}"}
@@ -216,6 +305,15 @@ class Run:
             self.io[cid] = (frame_in, out)
         return {"cid": cid, "key": key, "name": plug.name, "params": p, "report": rep.to_dict(),
                 "elapsed": time.perf_counter() - t0, "views_out": views_of(out)}
+
+    # ── データタブ用 ───────────────────────
+    def table(self, ref: str, which: str, **kw) -> dict:
+        if ref not in self.io:
+            raise ValueError("このステップの結果がありません")
+        fr = self.io[ref][0 if which == "in" else 1]
+        if fr is None:
+            raise ValueError("このステップの入力データはありません（読込より前）")
+        return table_of(fr, **kw)
 
     # ── 3D 表示用 ──────────────────────────
     def field(self, ref: str, which: str, sample: str, col: str) -> np.ndarray:

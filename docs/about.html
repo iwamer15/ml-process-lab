@@ -148,12 +148,13 @@ footer { font-size: 13px; color: var(--muted); border-top: 1px solid var(--line)
 
   <section>
     <h2>処理の流れと収録している手法</h2>
-    <p>分類の順番は固定で、上から順に処理が流れます。分類の中の手法は、追加・削除・並べ替え・ON/OFF が自由です。</p>
+    <p>処理はノードの図として左から右へ並べ、その順番で実行します。ノードの間の「＋」で分類と手法を選んで差し込み、ドラッグで並べ替えられます。同じ分類を何度置いてもよく、分割より前の標準化などの順番の誤りは ⚠ で知らせます。下の表は既定のレシピの並びです。</p>
     <div class="table-wrap">
       <table>
         <thead><tr><th>順</th><th>分類</th><th>収録している手法</th></tr></thead>
         <tbody>
           <tr><td class="no">01</td><td class="cat">読込</td><td>STL＋CAE結果（ボクセルCSV）。点数の上限を決めて間引ける</td></tr>
+          <tr><td class="no">—</td><td class="cat">選択</td><td>列の役割（目的変数の切り替え・特徴量の追加/除外）、行の絞り込み（値の範囲・上位/下位・サンプル・区分）。好きな位置に置ける</td></tr>
           <tr><td class="no">02</td><td class="cat">前処理</td><td>欠損値の処理、外れ値の処理、重複座標の統合、STLの位置合わせ確認</td></tr>
           <tr><td class="no">03</td><td class="cat">特徴量</td><td>座標、表面距離（STL）、内部深さ、局所肉厚、周辺充填率、形状量、鋳造条件、CSVの列</td></tr>
           <tr><td class="no">04</td><td class="cat">分析</td><td>列の分布の一覧（歪度で正規化の要否を示す）、相関行列</td></tr>

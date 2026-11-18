@@ -28,23 +28,31 @@ export function PluginDoc({ p, compact = false }: { p: PluginDef; compact?: bool
 }
 
 // ── 設定フォーム ──────────────────────────
-export function ParamForm({ specs, values, onChange, disabled, columns, targetCols, datasets }: {
+/**
+ * 設定フォーム。列を選ぶ入力は 3 種類:
+ *   column     … 読込の目的変数（CSV の列。targetCols）
+ *   columns    … 特徴量のうちいくつか（このステップに入ってくる特徴量。columns）
+ *   anycolumn(s) … 座標・目的変数・特徴量・使わない列のどれでも（anyColumns。列の役割・行の絞り込み用）
+ * ステップに入ってくる列は実行するまで分からないので、未実行のときは入力欄と CSV の列の候補を出す。
+ */
+export function ParamForm({ specs, values, onChange, disabled, columns, targetCols, datasets, anyColumns = [] }: {
   specs: ParamSpec[]; values: Record<string, unknown>; onChange: (n: string, v: unknown) => void; disabled?: boolean
-  columns: string[]; targetCols: string[]; datasets: { path: string; samples: number }[]
+  columns: string[]; targetCols: string[]; datasets: { path: string; samples: number }[]; anyColumns?: string[]
 }) {
   if (!specs.length) return <div className={s.muted}>設定項目はありません</div>
   return (
     <div className={s.params}>
       {specs.map((p) => <Param key={p.name} p={p} v={values[p.name]} set={(v) => onChange(p.name, v)} disabled={disabled}
-        columns={columns} targetCols={targetCols} datasets={datasets} />)}
+        columns={columns} targetCols={targetCols} datasets={datasets} anyColumns={anyColumns} />)}
     </div>
   )
 }
 
-function Param({ p, v, set, disabled, columns, targetCols, datasets }: {
+function Param({ p, v, set, disabled, columns, targetCols, datasets, anyColumns }: {
   p: ParamSpec; v: unknown; set: (v: unknown) => void; disabled?: boolean; columns: string[]; targetCols: string[]
-  datasets: { path: string; samples: number }[]
+  datasets: { path: string; samples: number }[]; anyColumns: string[]
 }) {
+  const known = anyColumns.length ? anyColumns : ['x', 'y', 'z', ...targetCols.filter((c) => !['x', 'y', 'z'].includes(c.toLowerCase()))]
   let el
   switch (p.type) {
     case 'bool':
@@ -63,6 +71,23 @@ function Param({ p, v, set, disabled, columns, targetCols, datasets }: {
           <label key={a} className={`${s.optChip} ${cur.includes(a) ? s.optOn : ''}`}>
             <input type="checkbox" checked={cur.includes(a)} disabled={disabled} onChange={(e) => set(e.target.checked ? [...cur, a] : cur.filter((x) => x !== a))} />{b}
           </label>))}</div>
+      break
+    }
+    case 'anycolumn':
+      el = (
+        <select className={s.input} value={String(v ?? '')} disabled={disabled} onChange={(e) => set(e.target.value)}>
+          <option value="">（指定しない）</option>
+          {[...new Set([...known, ...(v ? [String(v)] : [])])].map((c) => <option key={c} value={c}>{c}</option>)}
+        </select>
+      )
+      break
+    case 'anycolumns': {
+      const cur = Array.isArray(v) ? (v as string[]) : []
+      const opts = [...new Set([...known, ...cur])]
+      el = <div className={s.chips}>{opts.map((c) => (
+        <label key={c} className={`${s.optChip} ${cur.includes(c) ? s.optOn : ''}`}>
+          <input type="checkbox" checked={cur.includes(c)} disabled={disabled} onChange={(e) => set(e.target.checked ? [...cur, c] : cur.filter((x) => x !== c))} />{c}
+        </label>))}</div>
       break
     }
     case 'number':

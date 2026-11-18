@@ -1,4 +1,4 @@
-import type { Catalog, CompareResult, DatasetPreview, PredictResult, RunSnapshot, SavedModel, StepConfig } from './types'
+import type { Catalog, CompareResult, DatasetPreview, PredictResult, RunSnapshot, SavedModel, StepConfig, StepWarning, TablePage } from './types'
 
 async function req<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`/api${path}`, { headers: { 'Content-Type': 'application/json' }, ...init })
@@ -48,6 +48,11 @@ export const api = {
   /** STL の三角形の頂点 [x, y, z] × 3 × 三角形数 */
   datasetStl: (root: string, name: string) => binary(`/dataset/stl?${new URLSearchParams({ root, name })}`),
   demo: (samples: number, points: number) => post<{ root: string }>('/demo', { samples, points }),
+  /** 実行前の順番の点検 */
+  validate: (steps: StepConfig[]) => post<Record<string, StepWarning[]>>('/validate', { steps }),
+  /** 「データ」タブ: ステップの入力（in）／出力（out）の表を 1 ページ分 */
+  table: (id: string, ref: string, which: 'in' | 'out', q: { offset?: number; limit?: number; sample?: string; sort?: string; desc?: boolean }) =>
+    req<TablePage>(`/runs/${id}/table?${new URLSearchParams({ ref, which, offset: String(q.offset ?? 0), limit: String(q.limit ?? 100), sample: q.sample ?? '', sort: q.sort ?? '', desc: String(!!q.desc) })}`),
   start: (steps: StepConfig[]) => post<RunSnapshot>('/runs', { steps }),
   snapshot: (id: string) => req<RunSnapshot>(`/runs/${id}`),
   cancel: (id: string) => post<void>(`/runs/${id}/cancel`, {}),
