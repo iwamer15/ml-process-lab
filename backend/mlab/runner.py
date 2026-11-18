@@ -1,10 +1,14 @@
 """パイプラインの実行。
 
-- 画面で並べた順に 1 ステップずつ実行し（読込だけは必ず先頭）、出来事（開始・進捗・ログ・途中経過・完了）を events に積む
+- パイプラインは「木」: 各ステップは parent（入力をもらうステップの uid）を持ち、読込が根になる。
+  1 つのステップから複数の子をつなぐと枝分かれ（例: 分割の後を Zスコア→Ridge と 分位変換→MLP の 2 本に）。
+  parent を 1 つも持たない古い形式は、並び順に一本道でつないだものとして扱う。
+- 根から順に 1 ステップずつ実行し、出来事（開始・進捗・ログ・途中経過・完了）を events に積む
   → WebSocket でそのまま画面へ流す（リアルタイム表示）
 - 各ステップの入力 Frame と出力 Frame を保持 → 処理前後の比較・3D 表示・別手法との比較に使う
 - 「ここまでの設定（プラグインのファイル更新時刻を含む）」のハッシュで結果をキャッシュし、
-  変更したステップ以降だけ再実行する
+  変更したステップ以降だけ再実行する（枝ごとに別のハッシュになるので、枝を足しても他の枝は計算し直さない）
+- ある枝で失敗しても、ほかの枝は最後まで実行する（失敗した枝の下流は「前段の失敗で中止」）
 """
 
 from __future__ import annotations
@@ -43,33 +47,71 @@ CACHE_MAX = 30   # 途中結果（Frame）を覚えておく数。8GB の PC で
 
 
 def normalize(steps: list[dict]) -> list[dict]:
+    """画面から来たステップに既定値を補い、parent（入力元）をそろえる。並びは画面のまま。"""
     reg = PL.scan()
+    linear = not any("parent" in s for s in steps)   # 古い形式（一本道）
     out = []
+    prev: str | None = None
     for i, s in enumerate(steps):
         e = reg.get(s.get("key", ""))
         cat = e.plugin.category if e and e.plugin else s.get("category", "evaluate")
         params = {**(e.plugin.defaults() if e and e.plugin else {}), **(s.get("params") or {})}
-        out.append({"uid": s.get("uid") or f"s{i}", "key": s.get("key", ""), "enabled": s.get("enabled", True),
-                    "params": params, "category": cat})
-    # 並びは画面のまま。読込だけは必ず先頭に置く（読込より前の処理は動けないため）
-    out.sort(key=lambda s: 0 if s["category"] == "load" else 1)
+        uid = s.get("uid") or f"s{i}"
+        parent = (prev if cat != "load" else None) if linear else s.get("parent")
+        out.append({"uid": uid, "key": s.get("key", ""), "enabled": s.get("enabled", True),
+                    "params": params, "category": cat, "parent": parent})
+        prev = uid
     return out
 
 
-def validate(steps: list[dict]) -> dict[str, list[dict]]:
-    """実行前の順番の点検。{uid: [{"level": "error"|"warn", "message": …}]}
+def tree_order(steps: list[dict]) -> tuple[list[dict], list[dict]]:
+    """根（読込）から子へたどる順（親が必ず先）と、根につながっていないステップを返す。
 
-    各手法の「必要なもの」（plugin.needs()）が、それより前のステップでそろっているかを順にたどって調べる。
+    子の順番は画面の並び順。深さ優先なので、1 本の枝を最後まで流してから次の枝へ進む。
+    つながりが輪になっているもの・入力元が存在しないものは「つながっていない」側に入る。
+    """
+    by_uid = {s["uid"]: s for s in steps}
+    children: dict[str | None, list[dict]] = {}
+    for s in steps:
+        p = s.get("parent")
+        children.setdefault(p if p in by_uid else None, []).append(s)
+    order: list[dict] = []
+    seen: set[str] = set()
+
+    def walk(s: dict) -> None:
+        if s["uid"] in seen:
+            return
+        seen.add(s["uid"])
+        order.append(s)
+        for c in children.get(s["uid"], []):
+            walk(c)
+
+    for s in children.get(None, []):
+        if s["category"] == "load":
+            walk(s)
+    orphans = [s for s in steps if s["uid"] not in seen]
+    return order, orphans
+
+
+def validate(steps: list[dict]) -> dict[str, list[dict]]:
+    """実行前のつながりの点検。{uid: [{"level": "error"|"warn", "message": …}]}
+
+    根（読込）から枝ごとにたどり、各手法の「必要なもの」（plugin.needs()）が上流でそろっているかを調べる。
     止めはしない（error のステップは実行すると失敗する見込み、warn は動くが注意が要る）。
     """
     reg = PL.scan()
-    have = {"target": False, "features": False, "split": False, "models": False}
+    steps = normalize(steps)
+    order, orphans = tree_order(steps)
     out: dict[str, list[dict]] = {}
-    seen_keys: dict[str, int] = {}
-    loads = 0
-    for s in steps:
-        e = reg.get(s.get("key", ""))
-        if not s.get("enabled", True):
+    # 上流でそろったもの（ステップごとに、そのステップの「後」の状態を持つ。子は親の状態から始める）
+    after: dict[str, dict] = {}
+    for s in order:
+        e = reg.get(s["key"])
+        base = after.get(s["parent"]) if s["parent"] else None
+        have = dict(base["have"]) if base else {"target": False, "features": False, "split": False, "models": False}
+        seen_keys = dict(base["seen"]) if base else {}
+        after[s["uid"]] = {"have": have, "seen": seen_keys}
+        if not s["enabled"]:
             continue
         msgs: list[dict] = []
         if e is None or e.plugin is None:
@@ -79,16 +121,13 @@ def validate(steps: list[dict]) -> dict[str, list[dict]]:
         cat = plug.category
         seen_keys[plug.key] = seen_keys.get(plug.key, 0) + 1
         if plug.single and seen_keys[plug.key] > 1:
-            msgs.append({"level": "warn", "message": f"「{plug.name}」は 1 つだけ置く手法です（後のものが前の結果を上書きします）"})
+            msgs.append({"level": "warn", "message": f"「{plug.name}」はこの枝の上流にもあります（後のものが前の結果を上書きします）"})
         if cat == "load":
-            loads += 1
-            if loads > 1:
-                msgs.append({"level": "error", "message": "読込は 1 つだけ置けます"})
             have["target"] = True
         for need in plug.needs():
             if not have.get(need, True):
                 level = "error" if need in ("models", "features") else "warn"
-                msgs.append({"level": level, "message": f"この前に{PL.REQUIRE_LABEL[need]}がありません"})
+                msgs.append({"level": level, "message": f"上流に{PL.REQUIRE_LABEL[need]}がありません"})
         # 変換のパラメータは学習データだけで決めるのが原則（分割より前だと全データで決まる＝データリーク）
         if cat in ("standardize", "normalize", "reduce") and not have["split"]:
             msgs.append({"level": "warn", "message": "分割より前にあるため、検証・テストのデータもパラメータの計算に入ります（データリーク）"})
@@ -103,10 +142,12 @@ def validate(steps: list[dict]) -> dict[str, list[dict]]:
             have["models"] = True
         if msgs:
             out[s["uid"]] = msgs
-    if steps and loads == 0:
-        first = next((s["uid"] for s in steps if s.get("enabled", True)), None)
-        if first:
-            out.setdefault(first, []).insert(0, {"level": "error", "message": "先頭に「読込」が必要です"})
+    for s in orphans:
+        msg = ("読込につながっていません（左の点から線を引いて、入力元のステップにつないでください）"
+               if s["category"] != "load" else "読込がつながりの輪の中にあります")
+        out.setdefault(s["uid"], []).insert(0, {"level": "error", "message": msg})
+    if steps and not any(s["category"] == "load" for s in steps):
+        out.setdefault(steps[0]["uid"], []).insert(0, {"level": "error", "message": "「読込」が必要です"})
     return out
 
 
@@ -209,8 +250,11 @@ class Run:
     def execute(self) -> None:
         self.emit("run", status="running")
         try:
-            self._execute()
-            self.status = "done"
+            failed = self._execute()
+            if failed:
+                self.status, self.error = "error", failed
+            else:
+                self.status = "done"
         except PL.Cancelled:
             self.status = "cancelled"
             for uid, st in self.state.items():
@@ -225,68 +269,92 @@ class Run:
             self.finished = time.time()
             self.emit("run", status=self.status, error=self.error)
 
-    def _execute(self) -> None:
-        frame: Frame | None = None
-        chain = "start"
-        for s in self.steps:
+    def _execute(self) -> str | None:
+        """木を根から順に実行する。失敗した枝の下流は止め、ほかの枝は続ける。最初の失敗の文を返す。"""
+        order, orphans = tree_order(self.steps)
+        for s in orphans:
+            self.set(s["uid"], status="blocked", error="読込につながっていません")
+        # 各ステップの出力: uid → (Frame, ここまでのハッシュ)。失敗・中止したステップは入れない
+        outs: dict[str, tuple[Frame | None, str]] = {}
+        first_error: str | None = None
+        for s in order:
             uid = s["uid"]
-            if not s["enabled"]:
-                self.io[uid] = (frame, frame)
-                continue
             if self.cancel:
                 raise PL.Cancelled()
-            try:
-                plug = PL.get(s["key"])
-            except ValueError as e:
-                self.set(uid, status="error", error=str(e))
-                self.emit("step", uid=uid, status="error", error=str(e))
-                raise
-            token = plug.cache_token(s["params"]) if hasattr(plug, "cache_token") else None
-            chain = _h({"prev": chain, "key": s["key"], "v": plug.version, "p": s["params"], "tok": token})
-            hit = _CACHE.get(chain)
-            if hit:
-                _CACHE.move_to_end(chain)
-                self.io[uid] = (frame, hit["frame"])
-                self.set(uid, status="done", progress=1.0, report=hit["report"], elapsed=hit["elapsed"],
-                         cached=True, live=dict(hit["live"]), views_in=views_of(frame), views_out=views_of(hit["frame"]))
-                for fid, val in hit.get("fields", {}).items():
-                    self.fields[fid] = val
-                frame = hit["frame"]
-                self.emit("step", uid=uid, status="done", cached=True)
+            if s["parent"] is None:
+                frame, chain = None, "start"
+            elif s["parent"] in outs:
+                frame, chain = outs[s["parent"]]
+            else:   # 上流が失敗・中止
+                self.set(uid, status="blocked")
                 continue
-
-            self.set(uid, status="running", progress=0.0, message="", views_in=views_of(frame))
-            self.emit("step", uid=uid, status="running")
-            rep = Report()
-            ctx = PL.Ctx(rep, emit=self.emit, cancelled=lambda: self.cancel, uid=uid)
-            t0 = time.perf_counter()
+            if not s["enabled"]:
+                self.io[uid] = (frame, frame)
+                outs[uid] = (frame, chain)
+                continue
             try:
-                if frame is None and plug.category != "load":
-                    raise ValueError("先に「読込」のプラグインが必要です")
-                out = plug.run(frame, dict(s["params"]), ctx)
-                if out is None or not plug.modifies:
-                    out = frame   # 分析系はデータを変えない
+                out, chain = self._step(s, frame, chain)
+                outs[uid] = (out, chain)
             except PL.Cancelled:
                 raise
             except Exception as e:  # noqa: BLE001
-                self.set(uid, status="error", error=str(e), trace=traceback.format_exc(limit=8),
-                         elapsed=time.perf_counter() - t0)
-                self.emit("step", uid=uid, status="error", error=str(e))
-                raise
-            el = time.perf_counter() - t0
-            if plug.replays():
-                # 予測・全点評価のときに同じ処理をかけ直すため、手順を記録しておく（行を減らす絞り込みなどは記録しない）
-                out.meta = {**out.meta, "replay": list(out.meta.get("replay", [])) + [(s["key"], dict(s["params"]))]}
-            live = dict(self.state[uid]["live"])
-            fields = {k: v for k, v in self.fields.items() if k == f"live:{uid}"}
-            _CACHE[chain] = {"frame": out, "report": rep.to_dict(), "elapsed": el, "live": live, "fields": fields}
-            while len(_CACHE) > CACHE_MAX:
-                _CACHE.popitem(last=False)
-            self.io[uid] = (frame, out)
-            self.set(uid, status="done", progress=1.0, message="", report=rep.to_dict(), elapsed=el,
-                     cached=False, views_out=views_of(out))
-            self.emit("step", uid=uid, status="done", elapsed=el)
-            frame = out
+                first_error = first_error or f"{s['key']}: {e}"
+        return first_error
+
+    def _step(self, s: dict, frame: Frame | None, chain: str) -> tuple[Frame | None, str]:
+        """1 ステップを実行（またはキャッシュから取り出し）して、出力とハッシュを返す。失敗したら例外。"""
+        uid = s["uid"]
+        try:
+            plug = PL.get(s["key"])
+        except ValueError as e:
+            self.set(uid, status="error", error=str(e))
+            self.emit("step", uid=uid, status="error", error=str(e))
+            raise
+        token = plug.cache_token(s["params"]) if hasattr(plug, "cache_token") else None
+        chain = _h({"prev": chain, "key": s["key"], "v": plug.version, "p": s["params"], "tok": token})
+        hit = _CACHE.get(chain)
+        if hit:
+            _CACHE.move_to_end(chain)
+            self.io[uid] = (frame, hit["frame"])
+            self.set(uid, status="done", progress=1.0, report=hit["report"], elapsed=hit["elapsed"],
+                     cached=True, live=dict(hit["live"]), views_in=views_of(frame), views_out=views_of(hit["frame"]))
+            for fid, val in hit.get("fields", {}).items():
+                self.fields[fid] = val
+            self.emit("step", uid=uid, status="done", cached=True)
+            return hit["frame"], chain
+
+        self.set(uid, status="running", progress=0.0, message="", views_in=views_of(frame))
+        self.emit("step", uid=uid, status="running")
+        rep = Report()
+        ctx = PL.Ctx(rep, emit=self.emit, cancelled=lambda: self.cancel, uid=uid)
+        t0 = time.perf_counter()
+        try:
+            if frame is None and plug.category != "load":
+                raise ValueError("入力がありません（読込から線でつないでください）")
+            out = plug.run(frame, dict(s["params"]), ctx)
+            if out is None or not plug.modifies:
+                out = frame   # 分析系はデータを変えない
+        except PL.Cancelled:
+            raise
+        except Exception as e:  # noqa: BLE001
+            self.set(uid, status="error", error=str(e), trace=traceback.format_exc(limit=8),
+                     elapsed=time.perf_counter() - t0)
+            self.emit("step", uid=uid, status="error", error=str(e))
+            raise
+        el = time.perf_counter() - t0
+        if plug.replays():
+            # 予測・全点評価のときに同じ処理をかけ直すため、手順を記録しておく（行を減らす絞り込みなどは記録しない）
+            out.meta = {**out.meta, "replay": list(out.meta.get("replay", [])) + [(s["key"], dict(s["params"]))]}
+        live = dict(self.state[uid]["live"])
+        fields = {k: v for k, v in self.fields.items() if k == f"live:{uid}"}
+        _CACHE[chain] = {"frame": out, "report": rep.to_dict(), "elapsed": el, "live": live, "fields": fields}
+        while len(_CACHE) > CACHE_MAX:
+            _CACHE.popitem(last=False)
+        self.io[uid] = (frame, out)
+        self.set(uid, status="done", progress=1.0, message="", report=rep.to_dict(), elapsed=el,
+                 cached=False, views_out=views_of(out))
+        self.emit("step", uid=uid, status="done", elapsed=el)
+        return out, chain
 
     # ── 比較（同じ入力に別の手法をかける） ──────────
     def compare(self, uid: str, key: str, params: dict) -> dict:

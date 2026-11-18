@@ -9,7 +9,7 @@ backend/
 │   ├── __init__.py        # プラグインが使う名前（Plugin, ColumnTransform, P, Frame …）
 │   ├── frame.py           # Frame: パイプラインを流れるデータ（行＝ボクセル点 × 列＝特徴量）
 │   ├── plugin.py          # プラグインの親クラス・分類・自動読み込み（ホットリロード）
-│   ├── runner.py          # 実行エンジン（並び順に実行・順番の点検・キャッシュ・リアルタイム通知・比較・3D・表）
+│   ├── runner.py          # 実行エンジン（木を根から実行・つながりの点検・キャッシュ・リアルタイム通知・比較・3D・表）
 │   ├── report.py          # 結果の表示データ（表・ヒストグラム・箱ひげ図…）を作る道具
 │   ├── data.py            # STL・CSV の読み込み（CSV は .npy キャッシュ）、ボクセル格子
 │   ├── dataset_spec.py    # 結果 CSV と STL の対応付け（surrogate-manager と共通のファイル）
@@ -24,13 +24,13 @@ backend/
 
 frontend/src/
 ├── App.tsx                # 画面の外枠（ヘッダー・ページ切り替え・進捗・ログ）
-├── usePipeline.ts         # パイプラインの組み立て状態（差し込み・並べ替え・手法の切り替え・順番の点検・保存）
+├── usePipeline.ts         # パイプラインの組み立て状態（木の編集・接続・複製・整列・元に戻す・つながりの点検・保存）
 ├── useRun.ts              # 実行の状態（WebSocket でリアルタイムに受け取る）
 ├── api.ts / types.ts      # API の呼び出しと型（server.py と対応）
 ├── constants.ts           # 表示用の定数（状態名・タブ）
 ├── pages/                 # PipelinePage / ModelsPage / LibraryPage
 └── components/
-    ├── pipeline/          # PipelineCanvas（ノードの図・＋メニュー・ドラッグ）/ StepDetail（下の詳細）/ StepPreview / DemoBox
+    ├── pipeline/          # PipelineCanvas（React Flow のキャンバス・追加メニュー）/ BranchCompare（枝の比較）/ StepDetail（下の詳細）/ StepPreview / DemoBox
     ├── DataTable.tsx      # 「データ」タブ（処理前／後の表）
     ├── DatasetPanel.tsx   # データセットの組み立て（STL の個別指定・dataset.yml のルール）
     ├── Charts.tsx         # 結果のグラフ（report.py の種類ごとに描く）
@@ -44,15 +44,19 @@ frontend/src/
 データのフォルダ ──(dataset_spec.py)──▶ サンプル一覧（CSV・STL・条件）
       │
       ▼ 読込プラグイン
-   Frame ─▶ （並べた順に）選択・前処理・特徴量・分析・分割・標準化・正規化・次元削減・学習・評価 …
-             （各ステップは新しい Frame を返す。runner.py が前後の Frame を持つので比較・3D・表ができる）
+   Frame ─▶ 選択・前処理・特徴量・分析・分割 ─┬─▶ 標準化 A ─▶ 学習 ─▶ 評価     （線でつないだ木。枝ごとに実行）
+                                              └─▶ 正規化 B ─▶ 学習 ─▶ 評価
+             （各ステップは親の出力 Frame を入力にして新しい Frame を返す。runner.py が前後の Frame を持つので比較・3D・表ができる）
 ```
 
-- 実行の順番は画面の並びそのまま（`runner.normalize` は読込を先頭に寄せるだけ）。同じ分類を何度置いてもよい。
-- 順番の点検は `runner.validate`（`/api/validate`）。プラグインの `requires`（必要な前段: features / target / split / model）が
-  その位置までに満たされるか、`single`（1 回だけ）の重複、分割より前の標準化・正規化・次元削減（リーク）を見る。
-- 各ステップの結果は「それまでの設定＋プラグインのファイル更新時刻」のハッシュでキャッシュする（runner.py）。
-  設定を変えたステップ以降だけ計算し直す。
+- パイプラインは木。各ステップの `parent` が入力元（読込は根で parent なし）。`runner.tree_order` が根から深さ優先でたどった順に実行する。
+  `parent` を持たない古い形式（一本道の並び）は、並び順につないだものとして読む（`runner.normalize`・画面の `migrate`）。
+  図の位置（`x`, `y`）は保存用で、実行には使わない。
+- ある枝で失敗したら、その下流だけ止めてほかの枝は続ける（`Run._execute`）。
+- つながりの点検は `runner.validate`（`/api/validate`）。枝ごとに上流をたどり、プラグインの `requires`（必要なもの: features / target / split / model）が
+  上流で満たされるか、`single`（1 回だけ）の重複、分割より前の標準化・正規化・次元削減（リーク）、読込につながっていないノードを見る。
+- 各ステップの結果は「上流の設定＋プラグインのファイル更新時刻」のハッシュでキャッシュする（runner.py）。
+  設定を変えたステップの下流だけ計算し直す（枝を足しても、共通の上流やほかの枝は計算し直さない）。
 - 選択・前処理・特徴量の手順は Frame に記録し（meta["replay"]。プラグインの `replay` で個別に外せる）、保存したモデルでの予測・全点評価で同じ処理をかけ直す（replay.py）。
 - 標準化・正規化は Frame.transforms に記録し、予測値を元の単位に戻すのに使う。
 
@@ -62,7 +66,8 @@ frontend/src/
 |---|---|
 | 手法を増やす | `backend/plugins/<分類>/` にファイルを追加（[PLUGIN_GUIDE.md](PLUGIN_GUIDE.md)） |
 | 分類を増やす | `mlab/plugin.py` の `CATEGORIES`（＋ `CATEGORY_REQUIRES` / `CATEGORY_OUTPUTS`）、`frontend/src/index.css` の `--c-<分類>` の色 |
-| 順番の点検のルール | `mlab/runner.py` の `validate` |
+| つながりの点検のルール | `mlab/runner.py` の `validate` |
+| キャンバスの操作・見た目 | `components/pipeline/PipelineCanvas.tsx`（React Flow）、自動整列は `usePipeline.ts` の `autoLayout` |
 | 新しいグラフの種類 | `mlab/report.py` に作る関数、`components/Charts.tsx` の `Item` に描き方 |
 | データの置き方・STL の探し方 | `mlab/dataset_spec.py`（**surrogate-manager の `backend/services/dataset_spec.py` にも同じ変更を入れる**） |
 | 既定のパイプライン | `mlab/recipes.py` |

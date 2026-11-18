@@ -14,7 +14,7 @@ import { LibraryPage } from './pages/LibraryPage'
 import { ModelsPage } from './pages/ModelsPage'
 import { PipelinePage } from './pages/PipelinePage'
 import type { StepConfig } from './types'
-import { stepSignature, usePipeline } from './usePipeline'
+import { ancestorsOf, stepSignature, usePipeline } from './usePipeline'
 import { useRun } from './useRun'
 import s from './App.module.css'
 
@@ -48,11 +48,10 @@ export default function App() {
     setPrevStatus(run?.status ?? null)
   }, [run?.status])
 
-  /** 実行する。upTo を渡すと、そのステップまで（後ろの学習などを待たずに途中の結果を見る） */
+  /** 実行する。upTo を渡すと、そのステップとその上流だけ（下流の学習やほかの枝を待たずに途中の結果を見る） */
   async function doRun(upTo?: string) {
     setError(null)
-    const i = upTo ? steps.findIndex((x) => x.uid === upTo) : -1
-    const target = i >= 0 ? steps.slice(0, i + 1) : steps   // 並びは分類の順なので、前から切れば手前のステップがそろう
+    const target = upTo ? ancestorsOf(steps, upTo) : steps
     try {
       await start(target)
       setRunSigs(Object.fromEntries(target.map((x) => [x.uid, stepSignature(x)])))
@@ -112,7 +111,7 @@ export default function App() {
       {page === 'models' && <ModelsPage root={pipe.root} />}
       {page === 'lib' && (
         <LibraryPage cat={catalog} onReload={() => pipe.loadCatalog(true)}
-          onAdd={(key) => { const uid = pipe.add(key); if (uid) { setSelected(uid); setTab('params'); setPage('pipe') } }} />
+          onAdd={(key) => { const uid = pipe.add(key, { parent: selected }); if (uid) { setSelected(uid); setTab('params'); setPage('pipe') } }} />
       )}
       {page === 'pipe' && (
         <PipelinePage pipe={pipe} run={run} liveFields={liveFields} runSigs={runSigs}

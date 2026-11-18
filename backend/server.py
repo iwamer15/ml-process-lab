@@ -33,6 +33,10 @@ class StepIn(BaseModel):
     key: str
     enabled: bool = True
     params: dict = Field(default_factory=dict)
+    # 入力元のステップ（None = 根）。送られてこない古い形式は「並び順の一本道」として扱う（exclude_unset で区別）
+    parent: str | None = None
+    x: float | None = None     # 図の上の位置（実行には使わない。レシピ保存で残すため）
+    y: float | None = None
 
 
 class RunIn(BaseModel):
@@ -262,7 +266,7 @@ def demo(body: dict):
 @app.post("/api/runs")
 def start(body: RunIn):
     try:
-        r = runner.start([s.model_dump() for s in body.steps])
+        r = runner.start([s.model_dump(exclude_unset=True) for s in body.steps])
     except RuntimeError as e:
         bad(str(e), 409)
     return r.snapshot()
@@ -271,7 +275,7 @@ def start(body: RunIn):
 @app.post("/api/validate")
 def validate(body: RunIn):
     """実行前の順番の点検。{uid: [{level, message}]}（画面のノードに注意として出す）"""
-    return runner.validate([s.model_dump() for s in body.steps])
+    return runner.validate([s.model_dump(exclude_unset=True) for s in body.steps])
 
 
 @app.get("/api/runs/{rid}")
@@ -393,7 +397,7 @@ def save_recipe(body: RecipeIn):
     if not name:
         bad("名前を入れてください")
     RECIPES_DIR.mkdir(parents=True, exist_ok=True)
-    (RECIPES_DIR / f"{name}.json").write_text(json.dumps({"name": name, "steps": [s.model_dump() for s in body.steps]},
+    (RECIPES_DIR / f"{name}.json").write_text(json.dumps({"name": name, "steps": [s.model_dump(exclude_unset=True) for s in body.steps]},
                                                          ensure_ascii=False, indent=1), "utf-8")
     return {"name": name}
 

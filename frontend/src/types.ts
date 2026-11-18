@@ -48,7 +48,11 @@ export interface Catalog {
   default_recipe: StepConfig[]
 }
 
-export interface StepConfig { uid: string; key: string; enabled: boolean; params: Record<string, unknown> }
+export interface StepConfig {
+  uid: string; key: string; enabled: boolean; params: Record<string, unknown>
+  parent?: string | null   // 入力元のステップ（null = つながっていない／読込）。線でつなぐと変わる
+  x?: number; y?: number   // 図の上の位置
+}
 
 export interface ReportItem {
   type: 'table' | 'hist' | 'hist_pair' | 'box' | 'line' | 'bar' | 'heatmap' | 'points'
