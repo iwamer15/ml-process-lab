@@ -48,8 +48,8 @@
 .edgeOff path { stroke-dasharray: 5 4; }
 .flow :global(.react-flow__edge-path) { stroke: var(--line-control); stroke-width: 1.5; }
 .flow :global(.react-flow__edge.selected .react-flow__edge-path) { stroke: var(--accent); stroke-width: 2.5; }
-.flow :global(.react-flow__controls) { box-shadow: none; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
-.flow :global(.react-flow__controls-button) { width: 32px; height: 32px; background: var(--panel); fill: var(--text); border-bottom: 1px solid var(--line); }
+.flow :global(.react-flow__controls) { --xy-controls-button-border-color: var(--line); box-shadow: none; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.flow :global(.react-flow__controls-button) { width: 32px; height: 32px; background: var(--panel); fill: var(--text); }
 .flow :global(.react-flow__controls-button:hover) { background: var(--panel2); }
 .flow :global(.react-flow__minimap) { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
 .empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sp-4); z-index: 5; text-align: center; padding: var(--sp-5); }

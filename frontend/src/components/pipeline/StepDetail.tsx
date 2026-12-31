@@ -90,7 +90,7 @@ export function StepDetail({ cfg, def, st, tab, setTab, runId, running, catalog,
               {sameCategory.map((p) => <option key={p.key} value={p.key}>{p.name}</option>)}
             </select>
           ) : <h2 className={s.name}>{def.name}</h2>}
-          <button className={ui.btn} disabled={running} onClick={onRunUpTo} title={running ? '実行中です' : '後ろの処理やほかの枝を待たずに、この処理までの結果を見る'}>▶ ここまで実行</button>
+          <button className={ui.btn} disabled={running} onClick={() => { onRunUpTo(); document.getElementById(`tab-${tab}`)?.focus() }} title={running ? '実行中です' : '後ろの処理やほかの枝を待たずに、この処理までの結果を見る'}>▶ ここまで実行</button>
         </div>
         <div className={s.tabs} role="tablist" onKeyDown={(e) => {
           const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0

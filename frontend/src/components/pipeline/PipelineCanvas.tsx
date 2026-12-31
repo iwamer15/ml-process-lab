@@ -74,6 +74,9 @@ type StepNodeData = {
 type StepNode = Node<StepNodeData, 'step'>
 type StepEdge = Edge<Record<string, never>, 'step'>
 
+/** 開いた設定の区画へフォーカスを移す（残りの処理を Tab で通り抜けなくてよいように） */
+const focusTab = () => setTimeout(() => document.querySelector<HTMLElement>('aside [role=tab][aria-selected=true]')?.focus(), 60)
+
 // 上はノードの操作、下は拡大・縮小のボタンが重ならない分を空ける
 const FIT = { padding: { top: '44px', bottom: '52px', left: '16px', right: '16px' }, maxZoom: 1, minZoom: 0.6 } as const
 const ARIA = {
@@ -239,14 +242,14 @@ function Canvas(p: Props) {
               <dt>戻す</dt><dd>Ctrl+Z（Mac は ⌘Z）</dd>
               <dt>動かす</dt><dd>空いた所をドラッグ。ホイールで拡大・縮小</dd>
               <dt>まとめて選ぶ</dt><dd>Shift を押しながらドラッグ</dd>
-              <dt>キーボード</dt><dd>Tab で処理へ移り、Enter で開く</dd>
+              <dt>キーボード</dt><dd>Tab で処理へ移り、Enter で設定へ、Esc で図へ戻る</dd>
             </dl>
           </details>
         </div>
       <div ref={box} className={s.canvas} onKeyDown={(e) => {
         // ノードにフォーカスがあるとき、Enter で設定を開く
         const id = (e.target as HTMLElement).classList.contains('react-flow__node') && (e.target as HTMLElement).dataset.id
-        if (e.key === 'Enter' && id) p.onSelect(id)
+        if (e.key === 'Enter' && id) { p.onSelect(id); focusTab() }
       }} onDoubleClick={(e) => {
         // 空いた所をダブルクリック → そこに追加（どこにもつながない。線は後から引く）
         if (p.running || !(e.target as HTMLElement).classList.contains('react-flow__pane')) return
@@ -273,6 +276,7 @@ function Canvas(p: Props) {
             if (gone.size) p.onRemove([...gone])
             de.filter((e) => !gone.has(e.target) && !gone.has(e.source)).forEach((e) => p.onDisconnect(e.target))
           }}
+          edgesFocusable={false}   // 線の切り替えは「つながりと操作」でもできる。Tab で 1 本ずつ止まらないようにする
           deleteKeyCode={p.running ? null : ['Delete', 'Backspace']}
           nodesConnectable={!p.running} zoomOnDoubleClick={false} snapToGrid snapGrid={[10, 10]}
           minZoom={0.15} maxZoom={1.8} fitView fitViewOptions={FIT}
@@ -284,7 +288,7 @@ function Canvas(p: Props) {
         </ReactFlow>
         {menu && (
           <InsertMenu catalog={p.catalog} pos={menu.screen} title={menuTitle(menu.opt)} onClose={() => setMenu(null)}
-            onPick={(key) => { const opt = menu.opt; setMenu(null); const uid = p.onAdd(key, opt); if (uid) p.onSelect(uid) }} />
+            onPick={(key) => { const opt = menu.opt; setMenu(null); const uid = p.onAdd(key, opt); if (uid) { p.onSelect(uid); focusTab() } }} />
         )}
       </div>
       </div>
