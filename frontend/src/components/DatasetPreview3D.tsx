@@ -9,6 +9,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { api, errMsg } from '../api'
 import { fmt } from './Charts'
 import { Cloud3D, TURBO_CSS, cloudStats } from './Cloud3D'
+import ui from '../ui.module.css'
 import s from './FieldPanel.module.css'
 
 interface Info { columns: string[]; points: number; shown: number; has_stl: boolean }
@@ -68,23 +69,23 @@ export function DatasetPreview3D({ root, sample, onSample }: Props) {
   const st = useMemo(() => (raw && raw.length ? cloudStats(raw) : null), [raw])
   const range: [number, number] = st ? [st.vmin + (st.vmax - st.vmin) * low, st.vmax] : [0, 1]
 
-  if (!root) return <div className={s.empty}>「設定」タブでデータのフォルダを指定してください</div>
-  if (!names.length) return <div className={s.empty}>{err ?? '結果 CSV が見つかりません'}</div>
+  if (!root) return <div className={ui.muted}>「設定」タブでデータのフォルダを指定してください</div>
+  if (!names.length) return <div className={ui.muted}>{err ?? '結果 CSV が見つかりません'}</div>
 
   return (
     <div className={s.wrap}>
       <div className={s.bar}>
         <label>サンプル
-          <select value={current} onChange={(e) => onSample(e.target.value)}>
+          <select className={ui.input} value={current} onChange={(e) => onSample(e.target.value)}>
             {names.map((n) => <option key={n}>{n}</option>)}
           </select>
         </label>
         <label>表示する列
-          <select value={col} onChange={(e) => setCol(e.target.value)} disabled={!info}>
+          <select className={ui.input} value={col} onChange={(e) => setCol(e.target.value)} disabled={!info}>
             {info?.columns.map((c) => <option key={c}>{c}</option>)}
           </select>
         </label>
-        <label className={s.check} title={stlNames[current] ?? 'STL が対応付けられていません'}>
+        <label title={stlNames[current] ?? 'STL が対応付けられていません'}>
           <input type="checkbox" checked={showStl} disabled={!mesh} onChange={(e) => setShowStl(e.target.checked)} />
           STL を重ねる{!info?.has_stl && info ? '（未設定）' : ''}
         </label>
@@ -93,9 +94,9 @@ export function DatasetPreview3D({ root, sample, onSample }: Props) {
         )}
         <label className={s.slider}>Z 断面<input type="range" min={0.02} max={1} step={0.01} value={clipZ} onChange={(e) => setClipZ(Number(e.target.value))} /></label>
         <label className={s.slider}>色の下限<input type="range" min={0} max={0.95} step={0.05} value={low} onChange={(e) => setLow(Number(e.target.value))} /></label>
-        {busy && <span>読み込み中…</span>}
+        {busy && <span className={ui.muted} role="status">読み込んでいます…</span>}
       </div>
-      {err && <div className={s.error}>{err}</div>}
+      {err && <div className={`${ui.note} ${ui.err}`} role="alert">× 表示できませんでした: {err}</div>}
       <div className={s.one}>
         <div className={s.viewBox}>
           <div className={s.view}>
@@ -104,7 +105,7 @@ export function DatasetPreview3D({ root, sample, onSample }: Props) {
           {st && info && (
             <div className={s.legend}>
               <span>{fmt(range[0])}</span><i style={{ background: TURBO_CSS }} /><span>{fmt(range[1])}</span>
-              <span className={s.meta}>
+              <span>
                 {col}・{info.shown < info.points ? `${info.shown.toLocaleString()} / ${info.points.toLocaleString()} 点を表示（間引き）` : `${info.points.toLocaleString()} 点`}
                 {stlNames[current] ? `・STL: ${stlNames[current]}` : '・STL なし'}
               </span>
@@ -112,8 +113,8 @@ export function DatasetPreview3D({ root, sample, onSample }: Props) {
           )}
         </div>
       </div>
-      <div className={s.hint}>
-        実行しなくても、読み込む前のデータを確認できます。STL の面と点群がずれている場合は、前処理の「STL の位置合わせ確認」で補正するか、データセットの組み立てで STL を選び直してください。
+      <div className={ui.muted}>
+        面（STL）と点（CSV）がずれている場合は、前処理の「STL の位置合わせ確認」を足すか、「設定」で STL を選び直してください。
       </div>
     </div>
   )

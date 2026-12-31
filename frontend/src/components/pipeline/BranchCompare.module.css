@@ -1,14 +1,6 @@
-.wrap { display: flex; flex-direction: column; gap: 8px; }
-.muted { color: var(--muted); font-size: 12px; margin: 0; }
-.empty { color: var(--muted); font-size: 13px; padding: 24px; line-height: 1.8; }
-.scroll { overflow: auto; border: 1px solid var(--border); border-radius: 8px; background: white; }
-.table { border-collapse: collapse; font-size: 12.5px; min-width: 100%; }
-.table th { background: #f1f5f9; padding: 7px 10px; text-align: left; white-space: nowrap; font-weight: 600; }
-.table td { padding: 7px 10px; border-top: 1px solid #f1f5f9; white-space: nowrap; }
-.table tbody tr { cursor: pointer; }
-.table tbody tr:hover { background: #f8fafc; }
-.num { text-align: right; font-variant-numeric: tabular-nums; }
-.path span { display: inline-flex; align-items: center; }
-.path b { color: var(--cat); font-weight: 600; }
-.path i { font-style: normal; color: #94a3b8; margin: 0 6px; }
-.title { margin: 6px 0 6px; font-size: 13px; }
+/* 枝の比較の表（BranchCompare.tsx） */
+.row { cursor: pointer; }
+.row:hover td { background: var(--panel2); }
+.path { border: 0; background: transparent; padding: 0; text-align: left; white-space: nowrap; font-weight: 700; }
+.path i { font-style: normal; font-weight: 400; color: var(--muted); margin: 0 var(--sp-3); }
+.long { max-width: 200px; overflow: hidden; text-overflow: ellipsis; }

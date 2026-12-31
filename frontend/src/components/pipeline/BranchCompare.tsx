@@ -7,6 +7,7 @@ import type { PluginDef, StepConfig, StepState } from '../../types'
 import { ancestorsOf, childrenOf } from '../../usePipeline'
 import { fmt } from '../Charts'
 import { shortCount } from './PipelineCanvas'
+import ui from '../../ui.module.css'
 import s from './BranchCompare.module.css'
 
 interface Props {
@@ -20,8 +21,10 @@ export function BranchCompare({ steps, state, defs, onSelect }: Props) {
   const ch = childrenOf(steps)
   const leaves = steps.filter((x) => !(ch.get(x.uid)?.length) && state.get(x.uid)?.status === 'done')
   if (leaves.length < 1) {
-    return <div className={s.empty}>実行すると、ここに枝ごとの結果（末端のステップ）が並びます。
-      枝を作るには、ノードの「⎘」（下流ごと複製）か、1 つのノードの右の点から 2 本目の線を引いてください。</div>
+    return <div className={ui.stackS}>
+      <p>実行すると、枝ごとの結果がここに並びます。</p>
+      <p className={ui.muted}>枝は、処理の設定にある「枝として複製」か、1 つの処理の右の点から 2 本目の線を引いて作れます。</p>
+    </div>
   }
   const paths = new Map(leaves.map((x) => [x.uid, ancestorsOf(steps, x.uid)]))
   // 全部の枝に共通する前半（同じステップ）を数える
@@ -32,16 +35,16 @@ export function BranchCompare({ steps, state, defs, onSelect }: Props) {
   const byKey = new Map<string, StepConfig[]>()
   for (const x of leaves) byKey.set(x.key, [...(byKey.get(x.key) ?? []), x])
   return (
-    <div className={s.wrap}>
-      <p className={s.muted}>枝ごとに、末端のステップの結果を並べます。「枝」の欄は、全部の枝に共通する前半（{common} ステップ）を省いています。行を押すとそのステップを開きます。</p>
+    <div className={ui.stack}>
+      <p className={ui.muted}>枝ごとに、最後の処理の結果を並べます。全部の枝に共通する最初の {common} 個は省いています。</p>
       {[...byKey.entries()].map(([key, rows]) => {
         const keys = [...new Set(rows.flatMap((x) => state.get(x.uid)!.report?.summary.map(([k]) => k) ?? []))].slice(0, 6)
         return (
-          <section key={key}>
-            <h4 className={s.title}>末端: {defs.get(key)?.name ?? key}</h4>
-            <div className={s.scroll}>
-              <table className={s.table}>
-                <thead><tr><th>枝（違うところ）</th><th>行 × 列</th>{keys.map((k) => <th key={k}>{k}</th>)}</tr></thead>
+          <section key={key} className={ui.stackS}>
+            <h3>{defs.get(key)?.name ?? key}で終わる枝</h3>
+            <div className={ui.scroll}>
+              <table className={ui.table}>
+                <thead><tr><th>枝（違うところ）</th><th className={ui.num}>行 × 列</th>{keys.map((k) => <th key={k}>{k}</th>)}</tr></thead>
                 <tbody>
                   {rows.map((x) => {
                     const st = state.get(x.uid)!
@@ -49,16 +52,14 @@ export function BranchCompare({ steps, state, defs, onSelect }: Props) {
                     const branch = paths.get(x.uid)!.slice(common, -1).filter((p) => p.enabled)
                     const v = st.views_out
                     return (
-                      <tr key={x.uid} onClick={() => onSelect(x.uid)}>
-                        <td className={s.path}>
-                          {branch.length ? branch.map((p, j) => (
-                            <span key={p.uid} style={{ ['--cat' as string]: `var(--c-${defs.get(p.key)?.category ?? 'split'})` }}>
-                              {j > 0 && <i>→</i>}<b>{defs.get(p.key)?.name ?? p.key}</b>
-                            </span>
-                          )) : <span className={s.muted}>（共通部分のみ）</span>}
+                      <tr key={x.uid} className={s.row} onClick={() => onSelect(x.uid)}>
+                        <td>
+                          <button className={s.path} title="この処理の結果を開く">
+                            {branch.length ? branch.map((p, j) => <span key={p.uid}>{j > 0 && <i>→</i>}{defs.get(p.key)?.name ?? p.key}</span>) : '共通の処理だけ'}
+                          </button>
                         </td>
-                        <td className={s.num}>{v ? `${shortCount(v.rows)} × ${v.cols.length}` : '—'}</td>
-                        {keys.map((k) => <td key={k} className={typeof sum.get(k) === 'number' ? s.num : ''}>{sum.has(k) ? fmt(sum.get(k)) : '—'}</td>)}
+                        <td className={ui.num}>{v ? `${shortCount(v.rows)} × ${v.cols.length}` : '—'}</td>
+                        {keys.map((k) => <td key={k} className={typeof sum.get(k) === 'number' ? ui.num : s.long} title={String(sum.get(k) ?? '')}>{sum.has(k) ? fmt(sum.get(k)) : '—'}</td>)}
                       </tr>
                     )
                   })}

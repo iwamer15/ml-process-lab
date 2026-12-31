@@ -8,6 +8,7 @@ export interface ParamSpec {
   min?: number
   max?: number
   step?: number
+  advanced?: boolean       // ふだん変えない設定。「詳しい設定」に折りたたむ
 }
 
 export interface PluginDef {

@@ -1,17 +1,12 @@
-.wrap { display: flex; flex-direction: column; gap: 8px; }
-.bar { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; font-size: 12px; color: var(--muted); }
-.bar label { display: flex; align-items: center; gap: 6px; }
-.bar select { padding: 4px 6px; border: 1px solid var(--border); border-radius: 6px; font-size: 12px; background: white; max-width: 280px; }
-.check input { margin: 0; }
-.slider input { width: 100px; }
-.error { background: #fee2e2; color: #b91c1c; padding: 6px 10px; border-radius: 6px; font-size: 12px; }
-.one { display: grid; grid-template-columns: 1fr; }
-.two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.viewBox { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.viewName { font-size: 12px; font-weight: 700; }
-.view { position: relative; height: 420px; border-radius: var(--radius); overflow: hidden; background: #0f172a; }
-.legend { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--muted); flex-wrap: wrap; }
-.legend i { width: 120px; height: 9px; border-radius: 3px; display: inline-block; }
-.meta { margin-left: 6px; }
-.hint { font-size: 11px; color: var(--muted); }
-.empty { font-size: 12.5px; color: var(--muted); }
+/* 3D 表示とその操作（FieldPanel.tsx / DatasetPreview3D.tsx） */
+.wrap { display: flex; flex-direction: column; gap: var(--sp-4); }
+.bar { display: flex; flex-wrap: wrap; gap: var(--sp-3) var(--sp-5); align-items: center; }
+.bar label { white-space: nowrap; display: flex; align-items: center; gap: var(--sp-3); min-width: 0; }
+.bar select { max-width: 240px; }
+.slider input { width: 96px; accent-color: var(--accent); }
+.one { display: grid; grid-template-columns: minmax(0, 1fr); }
+.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: var(--sp-4); }
+.viewBox { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
+.view { position: relative; height: min(420px, 55vh); border-radius: var(--radius-card); overflow: hidden; background: var(--view3d); }
+.legend { display: flex; align-items: center; gap: var(--sp-3); font-size: var(--fs-small); line-height: 18px; color: var(--muted); flex-wrap: wrap; }
+.legend i { width: 120px; height: 8px; border-radius: 2px; display: inline-block; }

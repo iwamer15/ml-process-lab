@@ -12,15 +12,24 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, errMsg } from './api'
+import { NARROW, defaultDrawerWidth } from './constants'
 import type { Catalog, StepConfig, StepWarning } from './types'
 
 /** ブラウザに保存するキー。構成の形を変えたら番号を上げる（古い番号の保存は読み替える） */
 const STORAGE_KEY = 'mlab.steps.v4'      // v4: 木（parent）と位置（x, y）
 const OLD_KEYS = ['mlab.steps.v3']        // v3: 一本道の並び
 
-/** 自動整列の間隔（図の座標） */
-export const LAYOUT = { dx: 230, dy: 118, cols: 6, bandGap: 70 }
+/** 自動整列の間隔（図の座標。ノードの幅は 184） */
+export const LAYOUT = { dx: 220, dy: 150, bandGap: 20 }
 
+/** 1 段に並べる数。設定の区画を開いたままでも、図を縮めずに全体が見える数にする */
+function layoutCols(): number {
+  const w = window.innerWidth
+  const canvas = w >= NARROW ? w - defaultDrawerWidth() : w
+  return Math.max(2, Math.min(6, Math.floor((canvas + 12) / LAYOUT.dx)))
+}
+
+const OFFLINE = 'サーバに接続できません'
 const isLoad = (key: string) => key.startsWith('load/')
 
 export function newUid() { return 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5) }
@@ -74,9 +83,10 @@ export function descendantsOf(steps: StepConfig[], uid: string): Set<string> {
 
 /**
  * 自動整列。根から右へ深さごとに並べ、枝は下の段（レーン）に分ける。
- * 長い一本道が横に伸びすぎないよう、cols 列ごとに折り返す（折り返した帯の中でも枝のレーンはそろえる）。
+ * 長い一本道が横に伸びすぎないよう、画面の幅に合う数で折り返す（折り返した帯の中でも枝のレーンはそろえる）。
  */
 export function autoLayout(steps: StepConfig[]): StepConfig[] {
+  const cols = layoutCols()
   const ch = childrenOf(steps)
   const depth = new Map<string, number>()
   const lane = new Map<string, number>()
@@ -90,7 +100,7 @@ export function autoLayout(steps: StepConfig[]): StepConfig[] {
   const bandH = nLanes * LAYOUT.dy + LAYOUT.bandGap
   return steps.map((s) => {
     const d = depth.get(s.uid) ?? 0
-    return { ...s, x: (d % LAYOUT.cols) * LAYOUT.dx, y: Math.floor(d / LAYOUT.cols) * bandH + (lane.get(s.uid) ?? 0) * LAYOUT.dy }
+    return { ...s, x: (d % cols) * LAYOUT.dx, y: Math.floor(d / cols) * bandH + (lane.get(s.uid) ?? 0) * LAYOUT.dy }
   })
 }
 
@@ -149,18 +159,19 @@ export function usePipeline() {
     show(next)
   }, [show])
   const setSteps = useCallback((ss: StepConfig[]) => setStepsRaw(() => migrate(ss)), [setStepsRaw])
+  const current = useCallback(() => cur.current, [])   // 変更した直後の構成（画面に反映される前でも読める）
 
   const defs = useMemo(() => new Map((catalog?.plugins ?? []).map((p) => [p.key, p])), [catalog])
 
   const loadCatalog = useCallback(async (reload = false, retries = 0): Promise<Catalog | null> => {
     try {
       const c = reload ? await api.reload() : await api.catalog()
-      setCatalog(c); setError(null)
+      setCatalog(c); setError((x) => (x?.startsWith(OFFLINE) ? null : x))   // 関係のない失敗の表示は消さない
       return c
     } catch (e) {
       // 起動直後はサーバの準備が終わっていないことがあるので、少し待って繰り返す
       if (retries > 0) { await new Promise((r) => setTimeout(r, 1500)); return loadCatalog(reload, retries - 1) }
-      setError(`サーバに接続できません: ${errMsg(e)}（start.bat で起動しているか確認してください）`)
+      setError(`${OFFLINE}。start.bat で起動しているか確かめて、この画面を読み直してください。（${errMsg(e)}）`)
       return null
     }
   }, [])
@@ -294,7 +305,7 @@ export function usePipeline() {
   /** 読込ステップのデータのフォルダ（画面のあちこちで使う。読込が複数あるときは最初のもの） */
   const root = String(steps.find((x) => isLoad(x.key))?.params.root ?? '')
 
-  return { catalog, defs, steps, setSteps, error, setError, loadCatalog, root, warnings,
+  return { catalog, defs, steps, current, setSteps, error, setError, loadCatalog, root, warnings,
            setParam, setEnabled, setPositions, remove, add, connect, disconnect, duplicateBranch, changeMethod, arrange, applyDefaultRecipe,
            undo, redo, canUndo: past.current.length > 0, canRedo: future.current.length > 0 }
 }

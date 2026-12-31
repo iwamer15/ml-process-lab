@@ -1,23 +1,25 @@
 /**
- * パイプラインの図で選んだ処理の詳細（図の下に表示）。
+ * 図で選んだ処理の詳細（右の区画の中身）。
  * 見出しで同じ分類の別の手法に切り替えられる。タブで 設定 / 結果 / データ / 3D / 比較 / 解説 / コード を切り替える。
  * 「データ読込」は特別扱い:
  *   設定タブ … データセットの組み立て（STL の対応付け）とデモデータ作成
  *   3D タブ  … 実行しなくても、読み込む前のデータ（CSV の値＋STL）を確認できる
  */
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Item, ReportView } from '../Charts'
 import { DatasetPanel } from '../DatasetPanel'
 import { DatasetPreview3D } from '../DatasetPreview3D'
 import { DataTable } from '../DataTable'
 import { FieldPanel } from '../FieldPanel'
-import { ComparePanel, Formula, ParamForm, PluginDoc, SourceView } from '../Parts'
-import { DETAIL_TABS, STATUS_LABEL, type DetailTab } from '../../constants'
+import { ComparePanel, ParamForm, PluginDoc, SourceView } from '../Parts'
+import { DETAIL_TABS, STATUS, type DetailTab } from '../../constants'
 import type { Catalog, PluginDef, StepConfig, StepState, StepWarning } from '../../types'
 import type { LiveField } from '../../useRun'
+import { descendantsOf } from '../../usePipeline'
 import { DemoBox } from './DemoBox'
 import { StepPreview } from './StepPreview'
 import s from '../../App.module.css'
+import ui from '../../ui.module.css'
 
 interface Props {
   cfg: StepConfig
@@ -36,9 +38,20 @@ interface Props {
   onRunUpTo: () => void                       // このステップまで実行
   warnings: StepWarning[]                     // 順番の点検（この処理の注意）
   onChangeMethod: (key: string) => void       // 同じ分類の別の手法に切り替える
+  steps: StepConfig[]
+  defs: Map<string, PluginDef>
+  dirty: boolean                              // 前回の実行から設定が変わった
+  dataVersion: number
+  onToggle: (enabled: boolean) => void
+  onDuplicate: () => void
+  onRemove: () => void
+  onParent: (uid: string | null) => void      // 入力元をつなぎ替える
+  tools: ReactNode                            // 見出しの右（広げる・閉じる）
+  back: ReactNode                             // 狭い画面での「図に戻る」
 }
 
-export function StepDetail({ cfg, def, st, tab, setTab, runId, running, catalog, liveField, onParam, datasets, targetCols, onDemo, onRunUpTo, warnings, onChangeMethod }: Props) {
+export function StepDetail({ cfg, def, st, tab, setTab, runId, running, catalog, liveField, onParam, datasets, targetCols, onDemo, onRunUpTo, warnings, onChangeMethod,
+  steps, defs, dirty, dataVersion, onToggle, onDuplicate, onRemove, onParent, tools, back }: Props) {
   const catLabel = catalog.categories.find((c) => c.key === def.category)
   const columns = st?.views_in?.cols ?? []
   const live = Object.values(st?.live ?? {})
@@ -54,76 +67,79 @@ export function StepDetail({ cfg, def, st, tab, setTab, runId, running, catalog,
   const vin = st?.views_in
   const anyColumns = vin ? ['x', 'y', 'z', ...(vin.target ? [vin.target_name] : []), ...vin.cols, ...vin.extra] : []
 
+  const sv = STATUS[!cfg.enabled ? 'skipped' : st?.status ?? 'none']
+  // 入力元に選べる処理（自分より後ろの処理を選ぶと輪になるので除く）
+  const after = descendantsOf(steps, cfg.uid)
+  const parents = steps.filter((x) => !after.has(x.uid))
+  const demo = datasets.find((d) => d.path === 'demo')?.samples ?? 0
+
   return (
     <>
-      <div className={s.detailHead} style={{ ['--lane' as string]: `var(--c-${def.category})` }}>
-        <div>
-          <span className={s.catChip}>{catLabel?.label}</span>
-          <h2 className={s.methodTitle}>
-            {sameCategory.length > 1 ? (
-              <select className={s.methodSelect} value={def.key} disabled={running} title="同じ分類の別の手法に切り替える（設定は既定値に戻ります）"
-                onChange={(e) => onChangeMethod(e.target.value)}>
-                {sameCategory.map((p) => <option key={p.key} value={p.key}>{p.name}</option>)}
-              </select>
-            ) : def.name}
-          </h2>
-          <p className={s.summary}>{def.summary}</p>
-          {warnings.map((w) => (
-            <div key={w.message} className={w.level === 'error' ? s.stepErr : s.stepWarn}>
-              {w.level === 'error' ? '✕ 実行できない見込み: ' : '⚠ '}{w.message}
-            </div>
+      <div className={s.drawerHead}>
+        <div className={s.headRow} style={{ ['--lane' as string]: `var(--c-${def.category})` }}>
+          {back}
+          <span className={s.cat}>{catLabel?.label}</span>
+          <span className={`${ui.badge} ${sv.tone ? ui[sv.tone] : ''}`}>{sv.mark} {sv.label}{st?.status === 'done' && st.elapsed > 0 ? ` ${st.elapsed.toFixed(1)} 秒` : st?.status === 'running' ? ` ${(st.progress * 100).toFixed(0)}%` : ''}</span>
+          {dirty && <span className={`${ui.badge} ${ui.warn}`} title="今の設定の結果を見るには、もう一度実行してください">! 設定を変更</span>}
+          {tools}
+        </div>
+        <div className={s.headRow}>
+          {sameCategory.length > 1 ? (
+            <select className={`${ui.input} ${s.name}`} aria-label="手法" value={def.key} disabled={running} title="同じ分類の別の手法に切り替える（設定は既定値に戻ります）"
+              onChange={(e) => onChangeMethod(e.target.value)}>
+              {sameCategory.map((p) => <option key={p.key} value={p.key}>{p.name}</option>)}
+            </select>
+          ) : <h2 className={s.name}>{def.name}</h2>}
+          <button className={ui.btn} disabled={running} onClick={onRunUpTo} title={running ? '実行中です' : '後ろの処理やほかの枝を待たずに、この処理までの結果を見る'}>▶ ここまで実行</button>
+        </div>
+        <div className={s.tabs} role="tablist" onKeyDown={(e) => {
+          const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
+          if (!step) return
+          const k = DETAIL_TABS[(DETAIL_TABS.findIndex(([x]) => x === tab) + step + DETAIL_TABS.length) % DETAIL_TABS.length][0]
+          setTab(k); document.getElementById(`tab-${k}`)?.focus()
+        }}>
+          {DETAIL_TABS.map(([k, label]) => (
+            // タブは常に押せる。結果がまだ無いタブでは、理由と、実行すると何が出るかを案内する
+            <button key={k} id={`tab-${k}`} role="tab" aria-selected={tab === k} aria-controls="tab-body" tabIndex={tab === k ? 0 : -1} onClick={() => setTab(k)}>{label}</button>
           ))}
         </div>
-        {st && (
-          <div className={`${s.badge} ${s['st_' + st.status] ?? ''}`}>
-            {STATUS_LABEL[st.status]}{st.elapsed > 0 ? `・${st.elapsed.toFixed(1)} 秒` : ''}{st.status === 'running' ? ` ${(st.progress * 100).toFixed(0)}%` : ''}
-          </div>
-        )}
       </div>
 
-      <nav className={s.tabs}>
-        {DETAIL_TABS.map(([k, label]) => (
-          // タブは常に押せる。結果がまだ無いタブでは、理由と「このステップまで実行」を案内する
-          <button key={k} className={tab === k ? s.on : ''} onClick={() => setTab(k)}>{label}</button>
+      <div className={s.drawerBody} id="tab-body" role="tabpanel" aria-labelledby={`tab-${tab}`}>
+        {warnings.map((w) => (
+          <div key={w.message} className={`${ui.note} ${w.level === 'error' ? ui.err : ui.warn}`}>{w.level === 'error' ? '× このままでは実行できません: ' : '! '}{w.message}</div>
         ))}
-      </nav>
 
-      <div className={s.tabBody}>
         {tab === 'result' && <>
-          {st?.status === 'running' && (
-            <div className={s.liveBox}><div className={s.prog}><i style={{ width: `${st.progress * 100}%` }} /></div><span>{st.message || '計算中…'}</span></div>
-          )}
+          {st?.status === 'running' && <><span className={ui.bar}><i style={{ width: `${st.progress * 100}%` }} /></span><span className={ui.muted}>{st.message || '計算しています…'}</span></>}
           {st?.status === 'error' && (
-            <div className={s.errPanel}><b>エラー</b><div>{st.error}</div>{st.trace && <details><summary>詳細</summary><pre>{st.trace}</pre></details>}</div>
+            <div className={`${ui.note} ${ui.err}`} role="alert"><b>× この処理で失敗しました</b><div>{st.error}</div><div>「設定」を見直してから、もう一度実行してください。</div>
+              {st.trace && <details><summary>詳しい情報</summary><pre className={s.trace}>{st.trace}</pre></details>}</div>
           )}
           {/* 途中経過のグラフ（実行中だけ。完了後は結果の中に同じ図が入る） */}
           {live.length > 0 && st?.status === 'running' && <div className={s.liveGrid}>{live.map((it) => <Item key={it.key} it={it} />)}</div>}
           {st?.report
             ? <ReportView report={st.report} />
-            : st?.status === 'skipped' ? <div className={s.placeholder}>OFF になっています（図のノードのチェックで ON にできます）</div>
+            : st?.status === 'skipped' ? <p>この処理は使わない設定です。「設定」の「つながりと操作」で、使うように戻せます。</p>
               : (!st || st.status === 'pending' || st.status === 'blocked' || st.status === 'cancelled') && (
-                <StepPreview def={def} running={running} root={isLoad ? root : undefined}
-                  reason={!st ? 'まだ実行していません。' : st.status === 'blocked' ? '前のステップでエラーが出たため、実行されませんでした。' : st.status === 'cancelled' ? '中断しました。' : '順番を待っています。'}
-                  onRunUpTo={onRunUpTo} onShow3D={isLoad ? () => setTab('3d') : undefined} />
+                <StepPreview key={dataVersion} def={def} root={isLoad ? root : undefined}
+                  reason={!st ? 'まだ実行していません。上の「▶ ここまで実行」で、この処理までの結果を見られます。' : st.status === 'blocked' ? '前の処理で失敗したため、実行されませんでした。' : st.status === 'cancelled' ? '途中で止まったため、結果がありません。' : '順番を待っています。'}
+                  onShow3D={isLoad ? () => setTab('3d') : undefined} />
               )}
           {liveField && st?.status === 'running' && runId && (
-            <div className={s.sub}>
-              <h3>途中経過（リアルタイム）</h3>
+            <section className={ui.stackS}>
+              <h3>途中経過</h3>
               <FieldPanel runId={runId} refId={cfg.uid} viewsIn={null} viewsOut={st.views_in} live={liveField} modifies={false} />
-            </div>
+            </section>
           )}
         </>}
 
         {tab === 'data' && (runId && st?.views_out
           ? <DataTable runId={runId} refId={cfg.uid} viewsIn={st.views_in} viewsOut={st.views_out} modifies={def.modifies && !isLoad} />
-          : <StepPreview def={def} running={running} onRunUpTo={onRunUpTo}
-              reason="データ（表の中身）は、このステップを実行したあとに見られます。処理前と処理後の行・列を切り替えて確認できます。" />)}
+          : <StepPreview def={def} reason="実行すると、処理前と処理後の表の中身を見られます。" />)}
 
-        {tab === '3d' && isLoad && <DatasetPreview3D root={root} sample={previewSample} onSample={setPreviewSample} />}
-        {tab === '3d' && !isLoad && !(runId && st?.views_out) && (
-          <StepPreview def={def} running={running} onRunUpTo={onRunUpTo}
-            reason="3D 表示は、このステップを実行したあとに使えます（処理前と処理後のデータを形状の上に表示します）。" />
-        )}
+        {tab === '3d' && isLoad && <DatasetPreview3D key={dataVersion} root={root} sample={previewSample} onSample={setPreviewSample} />}
+        {tab === '3d' && !isLoad && !(runId && st?.views_out) && <StepPreview def={def} reason="実行すると、処理前と処理後のデータを形状の上に色で見られます。" />}
         {tab === '3d' && !isLoad && runId && st?.views_out && (
           <FieldPanel runId={runId} refId={cfg.uid} viewsIn={st.views_in} viewsOut={st.views_out} live={liveField}
             prefer={firstGroup} modifies={def.modifies && !isLoad} />
@@ -132,21 +148,39 @@ export function StepDetail({ cfg, def, st, tab, setTab, runId, running, catalog,
         {tab === 'doc' && <PluginDoc p={def} />}
 
         {tab === 'params' && <>
+          <p className={ui.muted}>{def.summary}</p>
           <ParamForm specs={def.params} values={cfg.params} onChange={onParam} disabled={running}
             columns={columns} targetCols={targetCols} datasets={datasets} anyColumns={anyColumns} />
           {!vin && def.params.some((p) => p.type === 'columns' || p.type === 'anycolumns') && (
-            <p className={s.muted}>列の候補は、このステップの手前まで実行すると、実際に入ってくる列に置き換わります（今は CSV の列を表示）。</p>
+            <p className={ui.muted}>今は CSV の列を並べています。手前まで実行すると、実際に入ってくる列に変わります。</p>
           )}
-          {isLoad && <DatasetPanel root={root} disabled={running} onShow3D={(name) => { setPreviewSample(name); setTab('3d') }} />}
-          {isLoad && <DemoBox onDemo={onDemo} disabled={running} />}
-          {def.formula && <div className={s.sub}><h3>数式</h3><Formula tex={def.formula} /></div>}
+          {isLoad && <DatasetPanel key={dataVersion} root={root} disabled={running} onShow3D={(name) => { setPreviewSample(name); setTab('3d') }} />}
+          {isLoad && <DemoBox onDemo={onDemo} disabled={running} existing={demo} />}
+          <details className={ui.fold}>
+            <summary>つながりと操作<small>{isLoad ? '' : cfg.parent ? `入力元: ${defs.get(steps.find((x) => x.uid === cfg.parent)?.key ?? '')?.name ?? '—'}` : '入力元なし'}</small></summary>
+            <div className={ui.foldBody}>
+              {!isLoad && <>
+                <label className={ui.field}><span className={ui.label}>入力元</span>
+                  <select className={ui.input} value={cfg.parent ?? ''} disabled={running} onChange={(e) => onParent(e.target.value || null)}>
+                    <option value="">つながない</option>
+                    {parents.map((x, i) => <option key={x.uid} value={x.uid}>{i + 1}. {defs.get(x.key)?.name ?? x.key}</option>)}
+                  </select>
+                  <span className={ui.muted}>図で線を引くのと同じです</span>
+                </label>
+                <label className={ui.inline}><input type="checkbox" checked={cfg.enabled} disabled={running} onChange={(e) => onToggle(e.target.checked)} />この処理を使う（外すと、データをそのまま次へ渡します）</label>
+              </>}
+              <div className={ui.row}>
+                {!isLoad && <button className={ui.btn} disabled={running} title="ここから後ろを複製して、手法を変えて比べる" onClick={onDuplicate}>枝として複製</button>}
+                <button className={`${ui.btn} ${ui.danger}`} disabled={running} onClick={onRemove}>この処理を外す</button>
+              </div>
+            </div>
+          </details>
         </>}
 
         {tab === 'compare' && !canCompare && (
           isLoad || def.category === 'export'
-            ? <div className={s.placeholder}>{isLoad ? '読込は比べる相手がないため、比較はありません。' : '書き出しはファイルを書くだけなので、比較はありません。別の処理の結果を書き出すには、枝ごとに書き出しを置いてください。'}</div>
-            : <StepPreview def={def} running={running} onRunUpTo={onRunUpTo}
-                reason="比較は、このステップを実行したあとに使えます（同じ入力に別の手法をかけて、結果を横に並べます）。" />
+            ? <p>{isLoad ? '読込には、比べる相手の手法がありません。' : '書き出しはファイルを作るだけなので、比べる手法がありません。処理を変えて書き出すには、枝ごとに書き出しを置いてください。'}</p>
+            : <StepPreview def={def} reason="実行すると、同じ入力に別の手法をかけて、結果を横に並べられます。" />
         )}
         {tab === 'compare' && canCompare && (
           <ComparePanel runId={runId!} uid={cfg.uid} current={def} currentReport={st?.report ?? null}

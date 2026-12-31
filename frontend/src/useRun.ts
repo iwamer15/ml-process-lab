@@ -54,15 +54,27 @@ export function useRun() {
     const proto = location.protocol === 'https:' ? 'wss' : 'ws'
     const ws = new WebSocket(`${proto}://${location.host}/ws/runs/${id}?since=${since}`)
     wsRef.current = ws
+    let finished = false
     ws.onmessage = (m) => {
       const d = JSON.parse(m.data)
       if (d.events) apply(d.events)
-      if (d.snapshot) setRun(d.snapshot)     // 完了時は全体を受け取り直す（レポート込み）
+      if (d.snapshot) { finished = true; setRun(d.snapshot) }     // 完了時は全体を受け取り直す（レポート込み）
     }
-    ws.onerror = () => { /* 終了時は onclose で処理 */ }
+    // 途中で切れたら、今の状態を取り直してつなぎ直す。サーバが止まっていたら「実行中」のまま残さず、失敗として見せる
+    ws.onclose = () => {
+      if (finished || wsRef.current !== ws) return
+      setTimeout(() => {
+        if (wsRef.current !== ws) return
+        api.snapshot(id).then((snap) => { setRun(snap); if (snap.status === 'running') connect(id, snap.seq) })
+          .catch(() => setRun((r) => (r && r.id === id ? {
+            ...r, status: 'error', error: 'サーバとの接続が切れました。start.bat で起動し直してから、もう一度実行してください。',
+            steps: r.steps.map((s) => (s.status === 'running' || s.status === 'pending' ? { ...s, status: 'cancelled' as const } : s)),
+          } : r)))
+      }, 1000)
+    }
   }, [apply])
 
-  useEffect(() => () => wsRef.current?.close(), [])
+  useEffect(() => () => { const ws = wsRef.current; wsRef.current = null; ws?.close() }, [])
 
   const start = useCallback(async (steps: Parameters<typeof api.start>[0]) => {
     const snap = await api.start(steps)

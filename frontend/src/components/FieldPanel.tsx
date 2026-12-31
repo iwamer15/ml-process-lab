@@ -8,13 +8,14 @@ import type { LiveField } from '../useRun'
 import type { Views } from '../types'
 import { CameraSync, Cloud3D, DIV_CSS, TURBO_CSS, cloudStats, type ColorMode } from './Cloud3D'
 import { fmt } from './Charts'
+import ui from '../ui.module.css'
 import s from './FieldPanel.module.css'
 
 interface Opt { id: string; label: string; ref: string; col: string; mode: ColorMode; live?: boolean }
 
 function optionsOf(ref: string, v: Views | null, live?: LiveField): Opt[] {
   const out: Opt[] = []
-  if (live) out.push({ id: 'live', label: `🔴 ${live.name}（リアルタイム）`, ref: live.fid, col: '', mode: 'seq', live: true })
+  if (live) out.push({ id: 'live', label: `● ${live.name}（途中経過）`, ref: live.fid, col: '', mode: 'seq', live: true })
   if (!v) return out
   if (v.target) {
     out.push({ id: 'target', label: `目的変数 ${v.target_name}`, ref, col: '__target__', mode: 'seq' })
@@ -76,23 +77,23 @@ export function FieldPanel({ runId, refId, viewsIn, viewsOut, live, prefer, modi
     return () => { alive = false }
   }, [runId, opt?.ref, opt?.col, sample, showPair])
 
-  if (!opts.length) return <div className={s.empty}>このステップには 3D で見られるデータがありません</div>
+  if (!opts.length) return <div className={ui.muted}>このステップには 3D で見られるデータがありません</div>
   const views = showPair ? [['処理前', left], ['処理後', right]] as const : [['', right]] as const
   return (
     <div className={s.wrap}>
       <div className={s.bar}>
-        {!opt?.live && <label>サンプル<select value={sample} onChange={(e) => setSample(e.target.value)}>{samples.map((x) => <option key={x}>{x}</option>)}</select></label>}
-        <label>表示<select value={opt?.id} onChange={(e) => setOptId(e.target.value)}>{opts.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}</select></label>
-        {inHas && <label className={s.check}><input type="checkbox" checked={pair} onChange={(e) => setPair(e.target.checked)} />処理前と並べる</label>}
+        {!opt?.live && <label>サンプル<select className={ui.input} value={sample} onChange={(e) => setSample(e.target.value)}>{samples.map((x) => <option key={x}>{x}</option>)}</select></label>}
+        <label>表示<select className={ui.input} value={opt?.id} onChange={(e) => setOptId(e.target.value)}>{opts.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}</select></label>
+        {inHas && <label><input type="checkbox" checked={pair} onChange={(e) => setPair(e.target.checked)} />処理前と並べる</label>}
         <label className={s.slider}>Z 断面<input type="range" min={0.02} max={1} step={0.01} value={clipZ} onChange={(e) => setClipZ(Number(e.target.value))} /></label>
         {opt?.mode === 'seq' && <label className={s.slider}>色の下限<input type="range" min={0} max={0.95} step={0.05} value={low} onChange={(e) => setLow(Number(e.target.value))} /></label>}
         {opt?.mode === 'div' && <label className={s.slider}>色の範囲<input type="range" min={0.1} max={3} step={0.1} value={divK} onChange={(e) => setDivK(Number(e.target.value))} /></label>}
       </div>
-      {err && <div className={s.error}>{err}</div>}
+      {err && <div className={`${ui.note} ${ui.err}`} role="alert">× 表示できませんでした: {err}</div>}
       <div className={showPair ? s.two : s.one}>
         {views.map(([name, raw]) => <View key={name || 'one'} name={name} raw={raw} mode={opt?.mode ?? 'seq'} low={low} divK={divK} clipZ={clipZ} sync={sync} />)}
       </div>
-      <div className={s.hint}>ドラッグで回転・右ドラッグで移動・ホイールで拡大。{showPair ? '左右のカメラは連動します。' : ''}{opt?.live ? '学習中は自動で更新されます。' : ''}</div>
+      <div className={ui.muted}>ドラッグで回転・右ドラッグで移動・ホイールで拡大。{showPair ? '左右のカメラは連動します。' : ''}{opt?.live ? '学習中は自動で更新されます。' : ''}</div>
     </div>
   )
 }
@@ -104,12 +105,12 @@ function View({ name, raw, mode, low, divK, clipZ, sync }: {
   const range: [number, number] = !st ? [0, 1] : mode === 'div' ? [-st.a99 * divK, st.a99 * divK] : [st.vmin + (st.vmax - st.vmin) * low, st.vmax]
   return (
     <div className={s.viewBox}>
-      {name && <div className={s.viewName}>{name}</div>}
+      {name && <h4>{name}</h4>}
       <div className={s.view}><Cloud3D raw={raw} mode={mode} range={range} clipZ={clipZ} sync={sync} /></div>
       {st && mode !== 'cat' && (
         <div className={s.legend}>
           <span>{fmt(range[0])}</span><i style={{ background: mode === 'div' ? DIV_CSS : TURBO_CSS }} /><span>{fmt(range[1])}</span>
-          <span className={s.meta}>{st.n.toLocaleString()} 点・値 {fmt(st.vmin)} 〜 {fmt(st.vmax)}</span>
+          <span>{st.n.toLocaleString()} 点・値 {fmt(st.vmin)} 〜 {fmt(st.vmax)}</span>
         </div>
       )}
     </div>

@@ -25,9 +25,11 @@ frontend/src/
 ├── usePipeline.ts         # パイプラインの組み立て状態（木の編集・接続・複製・整列・元に戻す・つながりの点検・保存）
 ├── useRun.ts              # 実行の状態（WebSocket でリアルタイムに受け取る）
 ├── api.ts / types.ts      # API の呼び出しと型（server.py と対応）
-├── constants.ts           # 表示用の定数（状態名・タブ）
+├── constants.ts           # 表示用の定数（状態の記号と言葉・タブ・幅）
+├── index.css              # 色・余白・文字の大きさ（明るい表示と暗い表示）
+├── ui.module.css          # 画面で共通に使う部品（ボタン・入力欄・知らせ・折りたたみ・表）
 ├── pages/                 # PipelinePage（キャンバス＋右のドロワー）/ LibraryPage
-└── components/
+└── components/            # Toast（下に出る知らせ・元に戻す）/ SaveRecipeDialog / Parts（設定の入力・解説・比較）/ Charts ほか
     ├── pipeline/          # PipelineCanvas（React Flow のキャンバス・追加メニュー）/ BranchCompare（枝の比較）/ StepDetail（ドロワーの中身）/ StepPreview / DemoBox
     ├── DataTable.tsx      # 「データ」タブ（処理前／後の表）
     ├── DatasetPanel.tsx   # データセットの組み立て（STL の個別指定・dataset.yml のルール）

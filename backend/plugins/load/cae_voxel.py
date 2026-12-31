@@ -34,11 +34,11 @@ class CaeVoxelLoader(Plugin):
         P("root", "データのフォルダ", "path", "demo",
           "絶対パス、または data/ からの相対パス。結果 CSV はどの階層でもよく、STL の対応付けは下の「データセットの組み立て」で決める"),
         P("target", "目的変数の列", "column", "", "空欄なら x, y, z 以外の最初の列"),
-        P("include", "対象サンプル（名前の一部、カンマ区切り）", "text", ""),
-        P("max_samples", "最大サンプル数", "int", 0, "0 で全部", min=0),
+        P("include", "対象サンプル（名前の一部、カンマ区切り）", "text", "", advanced=True),
+        P("max_samples", "最大サンプル数", "int", 0, "0 で全部", min=0, advanced=True),
         P("max_points", "点数の上限 / サンプル", "int", 50000, "0 で全点（100万点×多数は重い）", min=0),
-        P("pitch", "ボクセルピッチ [mm]", "number", 0, "0 で自動判定", min=0),
-        P("seed", "間引きの乱数シード", "int", 0),
+        P("pitch", "ボクセルピッチ [mm]", "number", 0, "0 で自動判定", min=0, advanced=True),
+        P("seed", "間引きの乱数シード", "int", 0, advanced=True),
     ]
 
     def _files(self, p):

@@ -5,8 +5,9 @@
  *   - ノードはドラッグで好きな位置へ。ホイールで拡大縮小、空いた所をドラッグで画面の移動、Shift＋ドラッグで範囲選択
  *   - 線をつなぐ: ノードの右の点（出力）→ 別のノードの左の点（入力）。入力は 1 本だけ（つなぎ直すと置き換わる）
  *   - 枝分かれ: 1 つのノードの出力から複数のノードへ線を引く。枝ごとに実行され、評価を「枝の比較」で並べられる
- *   - 追加: 右の点を空いた所まで引いて離す／空いた所をダブルクリック／ノードの「＋」／線の上の「＋」（途中に差し込む）
- *   - 削除: 選んで Delete（ノードを抜くと、下流は上流へつなぎ直す）。線は選んで Delete か、線の上の「×」
+ *   - 追加: 上の「処理を追加」／右の点を空いた所まで引いて離す／空いた所をダブルクリック／ノードの「＋」／線の上の「＋」（途中に差し込む）
+ *   - 外す: 選んで Delete（ノードを抜くと、下流は上流へつなぎ直す）。線は選んで Delete か、線の上の「×」
+ *   - キーボード: Tab でノードへ移り、Enter で設定を開く。つなぎ替え・複製・外すは、設定の「つながりと操作」でもできる
  * 実行の順番は線のつながりで決まる（左右の位置は関係ない）。つながりの注意（分割より前の標準化など）はノードの ⚠ に出る。
  */
 import {
@@ -16,9 +17,10 @@ import {
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { STATUS_LABEL } from '../../constants'
+import { STATUS } from '../../constants'
 import type { Catalog, PluginDef, StepConfig, StepState, StepWarning } from '../../types'
 import { descendantsOf, treeOrder } from '../../usePipeline'
+import ui from '../../ui.module.css'
 import s from './PipelineCanvas.module.css'
 
 /** 70,000 → 7.0万 のように短く */
@@ -46,7 +48,6 @@ interface Props {
   onConnect: (source: string, target: string) => boolean
   onDisconnect: (target: string) => void
   onPositions: (pos: Record<string, { x: number; y: number }>) => void
-  onToggle: (uid: string, enabled: boolean) => void
   onRemove: (uids: string[]) => void
   onDuplicate: (uid: string) => string | null
   onArrange: () => void
@@ -61,7 +62,6 @@ interface Props {
 interface CanvasApi {
   running: boolean
   openMenu: (screen: { x: number; y: number }, opt: AddOpt) => void
-  onToggle: (uid: string, enabled: boolean) => void
   onRemove: (uids: string[]) => void
   onDuplicate: (uid: string) => void
   onDisconnect: (target: string) => void
@@ -74,6 +74,13 @@ type StepNodeData = {
 type StepNode = Node<StepNodeData, 'step'>
 type StepEdge = Edge<Record<string, never>, 'step'>
 
+// 上はノードの操作、下は拡大・縮小のボタンが重ならない分を空ける
+const FIT = { padding: { top: '44px', bottom: '52px', left: '16px', right: '16px' }, maxZoom: 1, minZoom: 0.6 } as const
+const ARIA = {
+  'controls.ariaLabel': '図の表示', 'controls.zoomIn.ariaLabel': '拡大', 'controls.zoomOut.ariaLabel': '縮小', 'controls.fitView.ariaLabel': '全体を表示',
+  'minimap.ariaLabel': '全体の縮図', 'node.a11yDescription.default': 'Enter で設定を開く。Delete で外す', 'node.a11yDescription.keyboardDisabled': 'Enter で設定を開く',
+  'edge.a11yDescription.default': 'Delete で線を外す',
+}
 const nodeTypes = { step: StepNodeView }
 const edgeTypes = { step: StepEdgeView }
 
@@ -159,9 +166,9 @@ function Canvas(p: Props) {
   }, [p.running, openMenu])  // eslint-disable-line react-hooks/exhaustive-deps
 
   const api = useMemo<CanvasApi>(() => ({
-    running: p.running, openMenu, onToggle: p.onToggle, onRemove: p.onRemove, onDisconnect: p.onDisconnect,
+    running: p.running, openMenu, onRemove: p.onRemove, onDisconnect: p.onDisconnect,
     onDuplicate: (uid) => { const n = p.onDuplicate(uid); if (n) p.onSelect(n) },
-  }), [p.running, openMenu, p.onToggle, p.onRemove, p.onDisconnect, p.onDuplicate, p.onSelect])
+  }), [p.running, openMenu, p.onRemove, p.onDisconnect, p.onDuplicate, p.onSelect])
 
   // Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y（入力欄で文字を打っているときはブラウザの取り消しに任せる）
   useEffect(() => {
@@ -176,33 +183,84 @@ function Canvas(p: Props) {
     return () => window.removeEventListener('keydown', key)
   }, [p.running, p.onUndo, p.onRedo])  // eslint-disable-line react-hooks/exhaustive-deps
 
-  const fit = () => setTimeout(() => rf.fitView({ padding: 0.12, maxZoom: 1, duration: 300 }), 30)
-  const catColor = (cat?: string) => getComputedStyle(document.documentElement).getPropertyValue(`--c-${cat ?? 'evaluate'}`).trim() || '#94a3b8'
-  const branches = p.steps.some((x) => x.parent && p.steps.filter((y) => y.parent === x.parent).length > 1)
+  const fit = () => setTimeout(() => { moved.current = false; rf.fitView(FIT) }, 30)
+  // 図の大きさが変わったら（設定の区画の開閉など）、全体が見えるように合わせ直す。
+  // 自分で動かしたあとは勝手に動かさず、選んでいるノードが隠れたときだけ、見える所へ寄せる
+  const box = useRef<HTMLDivElement>(null)
+  const moved = useRef(false)
+  const selRef = useRef(p.selected); selRef.current = p.selected
+  const reveal = useCallback(() => {
+    const n = rf.getNodes().find((x) => x.id === selRef.current), r = box.current?.getBoundingClientRect()
+    const a = n && rf.flowToScreenPosition(n.position), z = rf.getZoom()
+    const hidden = !!a && !!r && (a.x < r.left || a.y < r.top || a.x + 184 * z > r.right || a.y + 110 * z > r.bottom)
+    if (!moved.current) rf.fitView(FIT)
+    else if (n && hidden) rf.setCenter(n.position.x + 92, n.position.y + 60, { zoom: z })
+  }, [rf])
+  // 追加・複製した処理や、実行後に開く処理が画面の外にあるときも見せる
+  useEffect(() => { const t = setTimeout(reveal, 150); return () => clearTimeout(t) }, [p.selected, reveal])
+  useEffect(() => {
+    let t = 0
+    const ro = new ResizeObserver(() => { clearTimeout(t); t = window.setTimeout(reveal, 80) })
+    if (box.current) ro.observe(box.current)
+    return () => { clearTimeout(t); ro.disconnect() }
+  }, [reveal])
+  // 別のレシピを開いたとき（前のノードが 1 つも残らないとき）は、全体を見せる
+  const ids = useRef<Set<string>>(new Set())
+  useEffect(() => {
+    if (p.steps.length && !p.steps.some((x) => ids.current.has(x.uid))) fit()
+    ids.current = new Set(p.steps.map((x) => x.uid))
+  }, [p.steps])  // eslint-disable-line react-hooks/exhaustive-deps
+  const selName = p.steps.find((x) => x.uid === p.selected)
+  const menuTitle = (o: AddOpt) => {
+    const name = (uid: string) => p.defs.get(p.steps.find((x) => x.uid === uid)?.key ?? '')?.name ?? ''
+    return o.before ? `「${name(o.before)}」の前に入れる` : o.parent ? `「${name(o.parent)}」の後ろに追加` : 'つながずに追加（線はあとで引く）'
+  }
 
   return (
     <Api.Provider value={api}>
       <div className={s.wrap}>
         <div className={s.toolbar}>
-          <button disabled={p.running} title="選んでいるノードの後ろに追加（選んでいなければ、どこにもつながずに追加）"
+          <button className={ui.btn} disabled={p.running} title={p.running ? '実行中は変えられません' : selName ? '選んでいる処理の後ろに追加' : '処理を追加'}
             onClick={(e) => {
               const r = e.currentTarget.getBoundingClientRect()
               openMenu({ x: r.left, y: r.bottom + 4 }, { parent: p.selected })
             }}>＋ 処理を追加</button>
-          <button disabled={!p.canUndo || p.running} onClick={p.onUndo} title="元に戻す（Ctrl+Z）">↶</button>
-          <button disabled={!p.canRedo || p.running} onClick={p.onRedo} title="やり直し（Ctrl+Shift+Z / Ctrl+Y）">↷</button>
-          <button onClick={() => { p.onArrange(); fit() }} title="つながりに沿って並べ直す（枝は下の段へ）">⇶ 整列</button>
-          <button onClick={fit} title="全体が見えるように拡大縮小">⤢ 全体</button>
-          <button className={branches ? s.tbHot : ''} onClick={p.onCompare} title="枝ごとに、最後のステップの結果（行数・列数・書き出し先など）を並べる">⑂ 枝の比較</button>
-          <span className={s.hint}>右の点 → 左の点で接続 ／ 右の点を空いた所へ引く・ダブルクリックで追加 ／ Delete で削除・Ctrl+Z で戻す</span>
+          <button className={`${ui.btn} ${ui.quiet} ${ui.icon}`} disabled={!p.canUndo || p.running} onClick={p.onUndo} aria-label="元に戻す" title="元に戻す（Ctrl+Z）">↶</button>
+          <button className={`${ui.btn} ${ui.quiet} ${ui.icon}`} disabled={!p.canRedo || p.running} onClick={p.onRedo} aria-label="やり直す" title="やり直す（Ctrl+Shift+Z / Ctrl+Y）">↷</button>
+          <button className={`${ui.btn} ${ui.quiet}`} disabled={p.running} onClick={() => { p.onArrange(); fit() }} title="つながりに沿って並べ直す（枝は下の段へ）">並べ直す</button>
+          <button className={`${ui.btn} ${ui.quiet}`} onClick={p.onCompare} title="枝ごとに、最後の処理の結果（行数・列数・書き出し先など）を並べる">枝を比べる</button>
+          <details className={s.help}>
+            <summary>図の使い方</summary>
+            <dl className={s.helpBody}>
+              <dt>つなぐ</dt><dd>右の点から、別の処理の左の点へ引く</dd>
+              <dt>枝を作る</dt><dd>1 つの処理の右の点から、2 本目の線を引く</dd>
+              <dt>追加</dt><dd>右の点を空いた所まで引く、または空いた所をダブルクリック</dd>
+              <dt>外す</dt><dd>選んで Delete。前後は自動でつながる</dd>
+              <dt>戻す</dt><dd>Ctrl+Z（Mac は ⌘Z）</dd>
+              <dt>動かす</dt><dd>空いた所をドラッグ。ホイールで拡大・縮小</dd>
+              <dt>まとめて選ぶ</dt><dd>Shift を押しながらドラッグ</dd>
+              <dt>キーボード</dt><dd>Tab で処理へ移り、Enter で開く</dd>
+            </dl>
+          </details>
         </div>
-      <div className={s.canvas} onDoubleClick={(e) => {
+      <div ref={box} className={s.canvas} onKeyDown={(e) => {
+        // ノードにフォーカスがあるとき、Enter で設定を開く
+        const id = (e.target as HTMLElement).classList.contains('react-flow__node') && (e.target as HTMLElement).dataset.id
+        if (e.key === 'Enter' && id) p.onSelect(id)
+      }} onDoubleClick={(e) => {
         // 空いた所をダブルクリック → そこに追加（どこにもつながない。線は後から引く）
         if (p.running || !(e.target as HTMLElement).classList.contains('react-flow__pane')) return
         const f = toFlow(e.clientX, e.clientY)
         openMenu({ x: e.clientX, y: e.clientY }, { parent: null, x: f.x - 90, y: f.y - 30 })
       }}>
-        <ReactFlow<StepNode, StepEdge>
+        {!p.steps.length && (
+          <div className={s.empty}>
+            <p>処理を線でつないで、学習用のデータを作る場所です。まず、データを読み込む処理を置きます。</p>
+            <button className={ui.btn} onClick={() => { const k = p.catalog.plugins.find((x) => x.category === 'load'); const uid = k && p.onAdd(k.key, {}); if (uid) { p.onSelect(uid); fit() } }}>データ読込を追加</button>
+          </div>
+        )}
+        <ReactFlow<StepNode, StepEdge> className={s.flow} ariaLabelConfig={ARIA}
+          onMoveStart={(e) => { if (e) moved.current = true }}
           nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes}
           onNodesChange={onNodesChange} onEdgesChange={onEdgesChange}
           onNodeClick={(_, n) => { clicked.current = n.id; p.onSelect(n.id) }}
@@ -217,15 +275,15 @@ function Canvas(p: Props) {
           }}
           deleteKeyCode={p.running ? null : ['Delete', 'Backspace']}
           nodesConnectable={!p.running} zoomOnDoubleClick={false} snapToGrid snapGrid={[10, 10]}
-          minZoom={0.15} maxZoom={1.8} fitView fitViewOptions={{ padding: 0.12, maxZoom: 1 }}
+          minZoom={0.15} maxZoom={1.8} fitView fitViewOptions={FIT}
           proOptions={{ hideAttribution: true }}>
-          <Background gap={20} size={1.2} color="#d7dee8" />
-          <Controls showInteractive={false} position="bottom-left" />
-          <MiniMap pannable zoomable position="bottom-right" nodeStrokeWidth={2}
-            nodeColor={(n) => catColor((n as StepNode).data.def?.category)} />
+          <Background gap={20} size={1.2} color="var(--line)" />
+          <Controls showInteractive={false} position="bottom-left" orientation="horizontal" />
+          {/* 全体が一目で見える数なら、図を隠すだけなので出さない */}
+          {p.steps.length > 20 && <MiniMap pannable zoomable position="bottom-right" nodeColor={(n) => `var(--c-${(n as StepNode).data.def?.category ?? 'split'})`} />}
         </ReactFlow>
         {menu && (
-          <InsertMenu catalog={p.catalog} pos={menu.screen} onClose={() => setMenu(null)}
+          <InsertMenu catalog={p.catalog} pos={menu.screen} title={menuTitle(menu.opt)} onClose={() => setMenu(null)}
             onPick={(key) => { const opt = menu.opt; setMenu(null); const uid = p.onAdd(key, opt); if (uid) p.onSelect(uid) }} />
         )}
       </div>
@@ -242,37 +300,30 @@ function StepNodeView({ data, selected }: NodeProps<StepNode>) {
   const level = warns.some((w) => w.level === 'error') ? 'error' : warns.length ? 'warn' : ''
   const status = !st.enabled ? 'skipped' : rs?.status ?? 'none'
   const v = rs?.views_out
+  const sv = STATUS[status]
   const btnPos = (e: React.MouseEvent) => { const r = e.currentTarget.getBoundingClientRect(); return { x: r.right + 4, y: r.top } }
   return (
     <div className={`${s.node} ${selected ? s.sel : ''} ${!st.enabled ? s.off : ''} ${s['st_' + status] ?? ''}`}
-      style={{ ['--cat' as string]: `var(--c-${def?.category ?? 'evaluate'})` }} title={def?.summary}>
+      style={{ ['--cat' as string]: `var(--c-${def?.category ?? 'split'})` }} title={def?.summary}>
       {!isLoad && <Handle type="target" position={Position.Left} className={s.handle} />}
       <div className={s.nodeHead}>
         <span className={s.no}>{no}</span>
         <span className={s.cat}>{catLabel}</span>
-        {level && <span className={`${s.warn} ${s['w_' + level]}`} title={warns.map((w) => w.message).join('\n')}>⚠ {warns.length}</span>}
+        {level && <span className={`${ui.badge} ${level === 'error' ? ui.err : ui.warn} ${s.warn}`} title={warns.map((w) => w.message).join('\n')}>{level === 'error' ? '×' : '!'} 注意 {warns.length}</span>}
       </div>
       <div className={s.name}>{def?.name ?? `見つからない手法: ${st.key}`}</div>
       <div className={s.meta}>
-        <span className={s.dot} />
-        <span>{st.enabled ? (rs ? STATUS_LABEL[rs.status] : '未実行') : 'OFF'}</span>
-        {rs?.cached && rs.status === 'done' && <span className={s.cached}>キャッシュ</span>}
-        {dirty && <span className={s.dirty}>変更あり</span>}
+        <span className={sv.tone ? s['m_' + sv.tone] : ''}>{sv.mark} {sv.label}{rs?.status === 'running' ? ` ${(rs.progress * 100).toFixed(0)}%` : ''}</span>
+        {v && rs?.status === 'done' && <span title={`処理後: ${v.rows.toLocaleString()} 行・特徴量 ${v.cols.length} 列${v.target ? `・目的変数 ${v.target_name}` : ''}`}>{shortCount(v.rows)} 行 × {v.cols.length} 列</span>}
+        {dirty && <span className={s.m_warn}>! 設定を変更</span>}
       </div>
-      {v && rs?.status === 'done' && (
-        <div className={s.shape} title={`処理後: ${v.rows.toLocaleString()} 行・特徴量 ${v.cols.length} 列${v.target ? `・目的変数 ${v.target_name}` : ''}`}>
-          {shortCount(v.rows)} 行 × {v.cols.length} 列
-        </div>
-      )}
-      {rs?.status === 'running' && <div className={s.prog}><i style={{ width: `${rs.progress * 100}%` }} /></div>}
       <div className={`${s.ops} nodrag nopan`} onClick={(e) => e.stopPropagation()}>
-        <button disabled={api.running} title="この後ろに処理を追加（すでに後ろがあれば枝分かれ）"
-          onClick={(e) => api.openMenu(btnPos(e), { parent: st.uid })}>＋</button>
-        {!isLoad && <>
-          <button disabled={api.running} title="ここから下流をまるごと複製して、別の枝にする（手法を変えて比べる用）" onClick={() => api.onDuplicate(st.uid)}>⎘</button>
-          <label title="ON/OFF（OFF のステップは素通り）"><input type="checkbox" checked={st.enabled} disabled={api.running} onChange={(e) => api.onToggle(st.uid, e.target.checked)} /></label>
-        </>}
-        <button disabled={api.running} title="この処理を外す（下流は上流へつなぎ直す）" onClick={() => api.onRemove([st.uid])}>×</button>
+        <div className={s.opsIn}>
+          <button tabIndex={-1} disabled={api.running} aria-label="後ろに処理を追加" title="後ろに処理を追加（すでに後ろがあれば枝分かれ）"
+            onClick={(e) => api.openMenu(btnPos(e), { parent: st.uid })}>＋</button>
+          {!isLoad && <button tabIndex={-1} disabled={api.running} aria-label="枝として複製" title="ここから後ろを複製して、別の枝にする（手法を変えて比べる用）" onClick={() => api.onDuplicate(st.uid)}>複製</button>}
+          <button tabIndex={-1} className={s.del} disabled={api.running} aria-label="この処理を外す" title="この処理を外す（前後は自動でつながる）" onClick={() => api.onRemove([st.uid])}>×</button>
+        </div>
       </div>
       <Handle type="source" position={Position.Right} className={s.handle} />
     </div>
@@ -289,9 +340,9 @@ function StepEdgeView({ id, target, sourceX, sourceY, targetX, targetY, sourcePo
       <EdgeLabelRenderer>
         <div className={`${s.edgeLabel} ${selected ? s.edgeSel : ''} nodrag nopan`}
           style={{ transform: `translate(-50%, -50%) translate(${lx}px, ${ly}px)` }}>
-          <button disabled={api.running} title="この線の途中に処理を差し込む"
+          <button tabIndex={-1} disabled={api.running} aria-label="この線の途中に処理を入れる" title="この線の途中に処理を入れる"
             onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); api.openMenu({ x: r.left, y: r.bottom + 4 }, { before: target }) }}>＋</button>
-          <button className={s.edgeX} disabled={api.running} title="この線を外す" onClick={() => api.onDisconnect(target)}>×</button>
+          <button tabIndex={-1} className={s.edgeX} disabled={api.running} aria-label="この線を外す" title="この線を外す" onClick={() => api.onDisconnect(target)}>×</button>
         </div>
       </EdgeLabelRenderer>
     </>
@@ -299,12 +350,12 @@ function StepEdgeView({ id, target, sourceX, sourceY, targetX, targetY, sourcePo
 }
 
 // ── 追加のメニュー（分類 → 手法） ─────────────────
-function InsertMenu({ catalog, pos, onPick, onClose }: { catalog: Catalog; pos: { x: number; y: number }; onPick: (key: string) => void; onClose: () => void }) {
+function InsertMenu({ catalog, pos, title, onPick, onClose }: { catalog: Catalog; pos: { x: number; y: number }; title: string; onPick: (key: string) => void; onClose: () => void }) {
   const [q, setQ] = useState('')
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const close = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as globalThis.Node)) onClose() }
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); onClose() } }   // 設定の区画まで閉じない
     const t = setTimeout(() => document.addEventListener('mousedown', close))
     document.addEventListener('keydown', esc)
     return () => { clearTimeout(t); document.removeEventListener('mousedown', close); document.removeEventListener('keydown', esc) }
@@ -313,24 +364,25 @@ function InsertMenu({ catalog, pos, onPick, onClose }: { catalog: Catalog; pos: 
     c, ps: catalog.plugins.filter((p) => p.category === c.key && (!q || (p.name + p.summary).toLowerCase().includes(q.toLowerCase()))),
   })).filter((g) => g.ps.length), [catalog, q])
   // 画面からはみ出さない位置に出す（図の枠で切れないよう、画面に固定）
-  const left = Math.max(8, Math.min(pos.x, window.innerWidth - 392))
-  const top = Math.max(8, Math.min(pos.y, window.innerHeight - 430))
+  const left = Math.max(8, Math.min(pos.x, window.innerWidth - 408))
+  const top = Math.max(8, Math.min(pos.y, window.innerHeight - 448))
   return (
-    <div ref={ref} className={s.menu} style={{ left, top }} onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
-      <input autoFocus className={s.search} placeholder="手法を検索（例: 外れ値、相関、標準化）" value={q} onChange={(e) => setQ(e.target.value)}
+    <div ref={ref} role="dialog" aria-labelledby="insert-title" className={s.menu} style={{ left, top }} onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+      <b id="insert-title">{title}</b>
+      <input autoFocus className={ui.input} aria-label="手法を検索" placeholder="検索（例: 外れ値、相関、標準化）" value={q} onChange={(e) => setQ(e.target.value)}
         onKeyDown={(e) => { if (e.key === 'Enter') { const first = groups[0]?.ps[0]; if (first) onPick(first.key) } }} />
       <div className={s.menuBody}>
         {groups.map(({ c, ps }) => (
-          <div key={c.key} className={s.group} style={{ ['--cat' as string]: `var(--c-${c.key})` }}>
+          <div key={c.key} style={{ ['--cat' as string]: `var(--c-${c.key})` }}>
             <div className={s.groupHead}>{c.label}<small>{c.desc}</small></div>
             {ps.map((p) => (
-              <button key={p.key} className={s.item2} onClick={() => onPick(p.key)} title={p.summary}>
+              <button key={p.key} className={s.item} onClick={() => onPick(p.key)} title={p.summary}>
                 <b>{p.name}</b><span>{p.summary}</span>
               </button>
             ))}
           </div>
         ))}
-        {!groups.length && <div className={s.empty}>見つかりません</div>}
+        {!groups.length && <div className={ui.muted}>「{q}」に合う手法はありません。別の言葉で探すか、手法ライブラリで新しく作れます。</div>}
       </div>
     </div>
   )

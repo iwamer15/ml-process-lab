@@ -1,9 +1,10 @@
 import katex from 'katex'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { api, errMsg } from '../api'
 import type { CompareResult, ParamSpec, PluginDef, ReportItem } from '../types'
 import { Item, fmt } from './Charts'
 import { FieldPanel } from './FieldPanel'
+import ui from '../ui.module.css'
 import s from './Parts.module.css'
 
 // ── 数式 ─────────────────────────────────
@@ -18,11 +19,13 @@ export function Formula({ tex, block = true }: { tex: string; block?: boolean })
 export function PluginDoc({ p, compact = false }: { p: PluginDef; compact?: boolean }) {
   return (
     <div className={s.doc}>
-      <p className={s.docSummary}>{p.summary}</p>
-      {p.formula && <Formula tex={p.formula} />}
-      {!compact && p.how && <><h4>何をしているか</h4><p className={s.pre}>{p.how}</p></>}
-      {p.when && <><h4>いつ使うか</h4><p className={s.pre}>{p.when}</p></>}
-      {p.caution && <><h4>注意点</h4><p className={`${s.pre} ${s.caution}`}>{p.caution}</p></>}
+      <p>{p.summary}</p>
+      {p.when && <section><h4>いつ使うか</h4><p className={s.pre}>{p.when}</p></section>}
+      {!compact && <>
+        {p.how && <section><h4>何をしているか</h4><p className={s.pre}>{p.how}</p></section>}
+        {p.formula && <section><h4>数式</h4><Formula tex={p.formula} /></section>}
+        {p.caution && <section><h4>注意点</h4><p className={s.pre}>{p.caution}</p></section>}
+      </>}
     </div>
   )
 }
@@ -39,13 +42,59 @@ export function ParamForm({ specs, values, onChange, disabled, columns, targetCo
   specs: ParamSpec[]; values: Record<string, unknown>; onChange: (n: string, v: unknown) => void; disabled?: boolean
   columns: string[]; targetCols: string[]; datasets: { path: string; samples: number }[]; anyColumns?: string[]
 }) {
-  if (!specs.length) return <div className={s.muted}>設定項目はありません</div>
-  return (
+  if (!specs.length) return <p className={ui.muted}>この処理に設定はありません</p>
+  const common = specs.filter((p) => !p.advanced), more = specs.filter((p) => p.advanced)
+  const changed = more.filter((p) => values[p.name] !== undefined && JSON.stringify(values[p.name]) !== JSON.stringify(p.default)).length
+  const fields = (ps: ParamSpec[]) => (
     <div className={s.params}>
-      {specs.map((p) => <Param key={p.name} p={p} v={values[p.name]} set={(v) => onChange(p.name, v)} disabled={disabled}
+      {ps.map((p) => <Param key={p.name} p={p} v={values[p.name]} set={(v) => onChange(p.name, v)} disabled={disabled}
         columns={columns} targetCols={targetCols} datasets={datasets} anyColumns={anyColumns} />)}
     </div>
   )
+  return (
+    <>
+      {common.length > 0 && fields(common)}
+      {more.length > 0 && (
+        <details className={ui.fold}>
+          <summary>詳しい設定<small>{changed ? `${changed} 件を変更中` : '既定値のまま'}</small></summary>
+          <div className={ui.foldBody}>{fields(more)}</div>
+        </details>
+      )}
+    </>
+  )
+}
+
+/** 数値の入力。打っている途中は空欄や範囲外でもそのまま見せ、正しい値になったときだけ反映する */
+function NumberInput({ p, v, set, disabled }: { p: ParamSpec; v: unknown; set: (v: unknown) => void; disabled?: boolean }) {
+  const [text, setText] = useState(String(v ?? ''))
+  useEffect(() => { if (Number(text) !== v || text === '') setText(String(v ?? '')) }, [v])
+  const check = (t: string): string | null => {
+    const n = Number(t)
+    if (t.trim() === '' || !Number.isFinite(n)) return `数値を入れてください（空のままなら ${p.default} に戻します）`
+    if (p.type === 'int' && !Number.isInteger(n)) return '整数で入れてください'
+    if (p.min !== undefined && n < p.min) return `${p.min} 以上にしてください`
+    if (p.max !== undefined && n > p.max) return `${p.max} 以下にしてください`
+    return null
+  }
+  const bad = check(text)
+  return (
+    <>
+      <input className={ui.input} type="number" value={text} disabled={disabled} step={p.step ?? (p.type === 'int' ? 1 : 'any')} min={p.min} max={p.max} aria-invalid={!!bad}
+        onChange={(e) => { setText(e.target.value); if (!check(e.target.value)) set(Number(e.target.value)) }}
+        onBlur={() => { if (text.trim() === '') { setText(String(p.default)); set(p.default) } else if (bad) setText(String(v ?? p.default)) }} />
+      {bad && <span className={`${ui.note} ${ui.err}`}>× {bad}</span>}
+    </>
+  )
+}
+
+function Chips({ opts, cur, set, disabled }: { opts: [string, string][]; cur: string[]; set: (v: string[]) => void; disabled?: boolean }) {
+  return <div className={ui.chips}>{opts.map(([a, b]) => {
+    const on = cur.includes(a)
+    return (
+      <label key={a} className={`${ui.chip} ${on ? ui.chipOn : ''}`}>
+        <input type="checkbox" checked={on} disabled={disabled} onChange={(e) => set(e.target.checked ? [...cur, a] : cur.filter((x) => x !== a))} />{on && '✓ '}{b}
+      </label>)
+  })}</div>
 }
 
 function Param({ p, v, set, disabled, columns, targetCols, datasets, anyColumns }: {
@@ -53,68 +102,43 @@ function Param({ p, v, set, disabled, columns, targetCols, datasets, anyColumns 
   datasets: { path: string; samples: number }[]; anyColumns: string[]
 }) {
   const known = anyColumns.length ? anyColumns : ['x', 'y', 'z', ...targetCols.filter((c) => !['x', 'y', 'z'].includes(c.toLowerCase()))]
-  let el
+  const list = Array.isArray(v) ? (v as string[]) : []
+  const help = p.help && <span className={ui.muted}>{p.help}</span>
+  const one = (el: ReactNode) => <label className={ui.field}><span className={ui.label}>{p.label}</span>{el}{help}</label>
+  const many = (el: ReactNode) => <fieldset className={s.group}><legend>{p.label}</legend><div className={ui.stackS}>{el}{help}</div></fieldset>
+  const select = (children: ReactNode) => one(<select className={ui.input} value={String(v ?? '')} disabled={disabled} onChange={(e) => set(e.target.value)}>{children}</select>)
   switch (p.type) {
     case 'bool':
-      el = <label className={s.toggle}><input type="checkbox" checked={Boolean(v)} disabled={disabled} onChange={(e) => set(e.target.checked)} />{Boolean(v) ? 'する' : 'しない'}</label>
-      break
+      return <div className={ui.field}><label className={ui.inline}><input type="checkbox" checked={Boolean(v)} disabled={disabled} onChange={(e) => set(e.target.checked)} /><span className={ui.label}>{p.label}</span></label>{help}</div>
     case 'select':
-      el = <select className={s.input} value={String(v)} disabled={disabled} onChange={(e) => set(e.target.value)}>{p.options?.map(([a, b]) => <option key={a} value={a}>{b}</option>)}</select>
-      break
+      return select(p.options?.map(([a, b]) => <option key={a} value={a}>{b}</option>))
     case 'multiselect':
-    case 'columns': {
-      const cur = Array.isArray(v) ? (v as string[]) : []
-      const opts: [string, string][] = p.type === 'columns' ? columns.map((c) => [c, c]) : p.options ?? []
-      el = p.type === 'columns' && !opts.length
-        ? <span className={s.muted}>一度実行すると列を選べます（空欄 = 全部）</span>
-        : <div className={s.chips}>{opts.map(([a, b]) => (
-          <label key={a} className={`${s.optChip} ${cur.includes(a) ? s.optOn : ''}`}>
-            <input type="checkbox" checked={cur.includes(a)} disabled={disabled} onChange={(e) => set(e.target.checked ? [...cur, a] : cur.filter((x) => x !== a))} />{b}
-          </label>))}</div>
-      break
-    }
+      return many(<Chips opts={p.options ?? []} cur={list} set={set} disabled={disabled} />)
+    case 'columns':
+      return many(columns.length
+        ? <Chips opts={columns.map((c) => [c, c])} cur={list} set={set} disabled={disabled} />
+        : <span className={ui.muted}>{list.length ? `選択中: ${list.join('、')}。` : '今は全部の列が対象です。'}一度実行すると、列を選べます</span>)
     case 'anycolumn':
-      el = (
-        <select className={s.input} value={String(v ?? '')} disabled={disabled} onChange={(e) => set(e.target.value)}>
-          <option value="">（指定しない）</option>
-          {[...new Set([...known, ...(v ? [String(v)] : [])])].map((c) => <option key={c} value={c}>{c}</option>)}
-        </select>
-      )
-      break
-    case 'anycolumns': {
-      const cur = Array.isArray(v) ? (v as string[]) : []
-      const opts = [...new Set([...known, ...cur])]
-      el = <div className={s.chips}>{opts.map((c) => (
-        <label key={c} className={`${s.optChip} ${cur.includes(c) ? s.optOn : ''}`}>
-          <input type="checkbox" checked={cur.includes(c)} disabled={disabled} onChange={(e) => set(e.target.checked ? [...cur, c] : cur.filter((x) => x !== c))} />{c}
-        </label>))}</div>
-      break
-    }
+      return select(<>
+        <option value="">（指定しない）</option>
+        {[...new Set([...known, ...(v ? [String(v)] : [])])].map((c) => <option key={c} value={c}>{c}</option>)}
+      </>)
+    case 'anycolumns':
+      return many(<Chips opts={[...new Set([...known, ...list])].map((c) => [c, c])} cur={list} set={set} disabled={disabled} />)
     case 'number':
     case 'int':
-      el = <input className={s.input} type="number" value={v as number ?? ''} disabled={disabled} step={p.step ?? (p.type === 'int' ? 1 : 'any')} min={p.min} max={p.max}
-        onChange={(e) => set(e.target.value === '' ? p.default : p.type === 'int' ? parseInt(e.target.value) : Number(e.target.value))} />
-      break
+      return one(<NumberInput p={p} v={v} set={set} disabled={disabled} />)
     case 'column':
-      el = <select className={s.input} value={String(v ?? '')} disabled={disabled} onChange={(e) => set(e.target.value)}>
-        <option value="">（自動: x,y,z 以外の最初の列）</option>
-        {targetCols.filter((c) => !['x', 'y', 'z'].includes(c.toLowerCase())).map((c) => <option key={c}>{c}</option>)}
-      </select>
-      break
+      return select(<>
+        <option value="">（自動: x, y, z 以外の最初の列）</option>
+        {[...new Set([...targetCols.filter((c) => !['x', 'y', 'z'].includes(c.toLowerCase())), ...(v ? [String(v)] : [])])].map((c) => <option key={c}>{c}</option>)}
+      </>)
     case 'path':
-      el = <><input className={s.input} list="mlab-datasets" value={String(v ?? '')} disabled={disabled} onChange={(e) => set(e.target.value)} placeholder="例: demo または C:\\CAE\\data" />
-        <datalist id="mlab-datasets">{datasets.map((d) => <option key={d.path} value={d.path}>{d.samples} サンプル</option>)}</datalist></>
-      break
+      return one(<><input className={ui.input} list="mlab-datasets" value={String(v ?? '')} disabled={disabled} onChange={(e) => set(e.target.value)} placeholder="例: demo または C:\\CAE\\data" />
+        <datalist id="mlab-datasets">{datasets.map((d) => <option key={d.path} value={d.path}>{d.samples} サンプル</option>)}</datalist></>)
     default:
-      el = <input className={s.input} value={String(v ?? '')} disabled={disabled} onChange={(e) => set(e.target.value)} />
+      return one(<input className={ui.input} value={String(v ?? '')} disabled={disabled} onChange={(e) => set(e.target.value)} />)
   }
-  return (
-    <div className={s.param}>
-      <span className={s.paramLabel}>{p.label}</span>
-      <div className={s.paramInput}>{el}</div>
-      {p.help && <span className={s.paramHelp}>{p.help}</span>}
-    </div>
-  )
 }
 
 // ── ソースコード ──────────────────────────
@@ -122,12 +146,13 @@ export function SourceView({ pkey }: { pkey: string }) {
   const [src, setSrc] = useState<{ file: string; source: string } | null>(null)
   const [err, setErr] = useState<string | null>(null)
   useEffect(() => { api.source(pkey).then(setSrc).catch((e) => setErr(errMsg(e))) }, [pkey])
-  if (err) return <div className={s.error}>{err}</div>
-  if (!src) return <div className={s.muted}>読み込み中…</div>
+  if (err) return <div className={`${ui.note} ${ui.err}`} role="alert">× コードを読めませんでした: {err}</div>
+  if (!src) return <p className={ui.muted}>読み込んでいます…</p>
   return (
-    <div className={s.source}>
-      <div className={s.muted}>ファイル: <code>{src.file}</code> — 編集して保存すると、次の操作から自動で読み直します（サーバの再起動は不要）</div>
-      <pre>{src.source}</pre>
+    <div className={ui.stackS}>
+      <p className={ui.muted}>ファイルを直して保存すると、次の操作から自動で反映されます。</p>
+      <code style={{ overflowWrap: 'anywhere' }}>{src.file}</code>
+      <pre className={s.source} tabIndex={0}>{src.source}</pre>
     </div>
   )
 }
@@ -156,7 +181,7 @@ export function ComparePanel({ runId, uid, current, currentReport, candidates, v
     const out: CompareResult[] = []
     for (const k of picked) {
       setBusy(candidates.find((c) => c.key === k)?.name ?? k)
-      try { out.push(await api.compare(runId, uid, k, {})) } catch (e) { setErr(`${k}: ${errMsg(e)}`) }
+      try { out.push(await api.compare(runId, uid, k, {})) } catch (e) { setErr((x) => [x, `${candidates.find((c) => c.key === k)?.name ?? k}（${errMsg(e)}）`].filter(Boolean).join('、')) }
     }
     setResults(out); setBusy(null)
   }
@@ -170,38 +195,34 @@ export function ComparePanel({ runId, uid, current, currentReport, candidates, v
     return items.filter((i) => ['box', 'line', 'bar', 'heatmap', 'hist'].includes(i.type)).slice(0, 3)
   }
   return (
-    <div className={s.compare}>
-      <p className={s.muted}>このステップの<b>入力と同じデータ</b>に別の手法をかけて、結果を横に並べます（既定の設定で実行）。</p>
-      <div className={s.chips}>
-        {candidates.filter((c) => c.key !== current.key).map((c) => (
-          <label key={c.key} className={`${s.optChip} ${picked.includes(c.key) ? s.optOn : ''}`}>
-            <input type="checkbox" checked={picked.includes(c.key)} onChange={(e) => setPicked((x) => e.target.checked ? [...x, c.key] : x.filter((y) => y !== c.key))} />{c.name}
+    <div className={ui.stack}>
+      <p>この処理と<b>同じ入力</b>に別の手法をかけて、結果を横に並べます。比べる手法は既定の設定で動かします。</p>
+      <Chips opts={candidates.filter((c) => c.key !== current.key).map((c) => [c.key, c.name])} cur={picked} set={setPicked} disabled={!!busy} />
+      <div className={ui.row}>
+        <button className={ui.btn} disabled={!picked.length || !!busy} onClick={run}>{busy ? `計算しています: ${busy}…` : picked.length ? `${picked.length} 件を比べる` : '比べる'}</button>
+        {!picked.length && <span className={ui.muted}>比べる手法を 1 つ以上選んでください</span>}
+        {groups.length > 0 && cols.length > 1 && (
+          <label className={ui.inline}>列
+            <select className={ui.input} value={curCol} onChange={(e) => setCol(e.target.value)}>{groups.map((g) => <option key={g}>{g}</option>)}</select>
           </label>
-        ))}
+        )}
       </div>
-      <div className={s.row}>
-        <button className={s.btn} disabled={!picked.length || !!busy} onClick={run}>{busy ? `計算中: ${busy}…` : '比較を実行'}</button>
-        {groups.length > 0 && <>
-          <span className={s.muted}>列:</span>
-          {groups.map((g) => <button key={g} className={`${s.chip} ${g === curCol ? s.chipOn : ''}`} onClick={() => setCol(g)}>{g}</button>)}
-        </>}
-      </div>
-      {err && <div className={s.error}>{err}</div>}
+      {err && <div className={`${ui.note} ${ui.err}`} role="alert">× 比べられない手法がありました: {err}</div>}
       {cols.length > 1 && (
-        <div className={s.cmpGrid} style={{ gridTemplateColumns: `repeat(${cols.length}, minmax(300px, 1fr))` }}>
+        <div className={s.cmpGrid} style={{ gridTemplateColumns: `repeat(${cols.length}, minmax(320px, 1fr))` }}>
           {cols.map((c) => (
-            <div key={c.ref} className={s.cmpCol}>
-              <div className={s.cmpHead}><b>{c.name}</b>{c.elapsed !== undefined && <span className={s.muted}> {c.elapsed.toFixed(2)} 秒</span>}</div>
+            <section key={c.ref} className={s.cmpCol}>
+              <h3>{c.name}{c.elapsed !== undefined && <span className={ui.muted}> {c.elapsed.toFixed(2)} 秒</span>}</h3>
               <div className={s.cmpSummary}>{c.summary.slice(0, 4).map(([k, v]) => <div key={k}><span>{k}</span><b>{fmt(v)}</b></div>)}</div>
               {pickItems(c.items).map((it, i) => <Item key={i} it={it} />)}
-              {c.views && <button className={s.btnSm} onClick={() => setView3d(c.ref)}>この結果を 3D で見る</button>}
-            </div>
+              {c.views && <button className={`${ui.btn} ${ui.sm}`} onClick={() => setView3d(c.ref)}>3D で見る</button>}
+            </section>
           ))}
         </div>
       )}
       {view3d && (() => {
         const r = results.find((x) => x.cid === view3d)
-        return r ? <div className={s.panel3d}><b>{r.name} の 3D</b><FieldPanel runId={runId} refId={r.cid} viewsIn={viewsIn} viewsOut={r.views_out} prefer={curCol} modifies /></div> : null
+        return r ? <div className={ui.stackS}><h3>{r.name} の 3D</h3><FieldPanel runId={runId} refId={r.cid} viewsIn={viewsIn} viewsOut={r.views_out} prefer={curCol} modifies /></div> : null
       })()}
     </div>
   )

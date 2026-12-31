@@ -4,11 +4,12 @@
  */
 import { useMemo, useState, type ReactNode } from 'react'
 import type { Report, ReportItem } from '../types'
+import ui from '../ui.module.css'
 import s from './Charts.module.css'
 
-export const SERIES = ['#2a78d6', '#eb6834', '#1baf7a']
+export const SERIES = ['var(--s1)', 'var(--s2)', 'var(--s3)']   // 明るい表示と暗い表示で値を変える（index.css）
 const W = 420, H = 220
-const M = { l: 54, r: 12, t: 10, b: 34 }
+const M = { l: 68, r: 12, t: 10, b: 42 }
 const IW = W - M.l - M.r, IH = H - M.t - M.b
 
 export function fmt(v: unknown): string {
@@ -31,6 +32,16 @@ function ticks(lo: number, hi: number, n = 5): number[] {
   return out
 }
 
+/** SVG の文字を、使える幅（px）に収まる長さで切る（全角は半角の約 2 倍） */
+function cut(l: string, px: number): string {
+  let w = 0
+  for (let i = 0; i < l.length; i++) {
+    w += l.charCodeAt(i) > 0xff ? 13 : 7.4
+    if (w > px) return l.slice(0, Math.max(1, i - 1)) + '…'
+  }
+  return l
+}
+
 interface Tip { x: number; y: number; html: ReactNode }
 
 function Frame({ title, children, legend, tip, xlabel, ylabel, extra }: {
@@ -47,8 +58,8 @@ function Frame({ title, children, legend, tip, xlabel, ylabel, extra }: {
       <div className={s.plot}>
         <svg viewBox={`0 0 ${W} ${H}`} className={s.svg}>
           {children}
-          {xlabel && <text x={M.l + IW / 2} y={H - 3} className={s.axisLabel} textAnchor="middle">{xlabel}</text>}
-          {ylabel && <text x={11} y={M.t + IH / 2} className={s.axisLabel} textAnchor="middle" transform={`rotate(-90 11 ${M.t + IH / 2})`}>{ylabel}</text>}
+          {xlabel && <text x={M.l + IW / 2} y={H - 3} className={s.axisLabel} textAnchor="middle">{cut(xlabel, IW)}</text>}
+          {ylabel && <text x={12} y={M.t + IH / 2} className={s.axisLabel} textAnchor="middle" transform={`rotate(-90 12 ${M.t + IH / 2})`}>{cut(ylabel, IH)}</text>}
         </svg>
         {tip && <div className={s.tip} style={{ left: `${(tip.x / W) * 100}%`, top: `${(tip.y / H) * 100}%` }}>{tip.html}</div>}
       </div>
@@ -65,7 +76,7 @@ function Axes({ xs, ys, sx, sy, xfmt }: { xs: number[]; ys: number[]; sx: (v: nu
           <text x={M.l - 6} y={sy(v) + 3.5} className={s.tick} textAnchor="end">{fmt(v)}</text>
         </g>
       ))}
-      {xs.map((v) => <text key={`x${v}`} x={sx(v)} y={M.t + IH + 14} className={s.tick} textAnchor="middle">{xfmt ? xfmt(v) : fmt(v)}</text>)}
+      {xs.map((v) => <text key={`x${v}`} x={sx(v)} y={M.t + IH + 16} className={s.tick} textAnchor="middle">{xfmt ? xfmt(v) : fmt(v)}</text>)}
       <line x1={M.l} x2={M.l + IW} y1={M.t + IH} y2={M.t + IH} className={s.axis} />
     </g>
   )
@@ -110,7 +121,7 @@ function HistPair({ it }: { it: ReportItem }) {
       <div className={s.pair}>
         {panels.map((p, i) => (
           <div key={p.name}>
-            <div className={s.pairHead}><b style={{ color: SERIES[i] }}>{p.name}</b> 平均 {fmt(p.mean)}・標準偏差 {fmt(p.std)}</div>
+            <div className={s.pairHead}><i style={{ background: SERIES[i] }} /><b>{p.name}</b> 平均 {fmt(p.mean)}・標準偏差 {fmt(p.std)}</div>
             <MiniHist edges={p.edges} counts={p.counts} color={SERIES[i]} />
           </div>
         ))}
@@ -145,9 +156,9 @@ function Box({ it }: { it: ReportItem }) {
   const [tip, setTip] = useState<Tip | null>(null)
   if (!boxes.length) return null
   const lo = Math.min(...boxes.map((b) => b.min)), hi = Math.max(...boxes.map((b) => b.max))
-  const rowH = Math.max(14, Math.min(28, 200 / boxes.length))
+  const rowH = Math.max(20, Math.min(28, 200 / boxes.length))
   const h = boxes.length * rowH + 30
-  const L = 130, R = 14, w = W - L - R
+  const L = 150, R = 20, w = W - L - R
   const sx = (v: number) => L + ((v - lo) / (hi - lo || 1)) * w
   return (
     <figure className={s.chart}>
@@ -164,9 +175,9 @@ function Box({ it }: { it: ReportItem }) {
                 <div>最小 {fmt(b.min)} / 最大 {fmt(b.max)}</div><div>Q1 {fmt(b.q1)}・中央値 {fmt(b.med)}・Q3 {fmt(b.q3)}</div><div>平均 {fmt(b.mean)}</div></> })}
                 onMouseLeave={() => setTip(null)}>
                 <rect x={0} y={y} width={W} height={rowH} fill="transparent" />
-                <text x={L - 6} y={c + 4} className={s.tick} textAnchor="end">{b.name.length > 18 ? b.name.slice(0, 17) + '…' : b.name}</text>
-                <line x1={sx(b.p1)} x2={sx(b.p99)} y1={c} y2={c} stroke="#94a3b8" />
-                <line x1={sx(b.min)} x2={sx(b.max)} y1={c} y2={c} stroke="#cbd5e1" strokeDasharray="2 2" />
+                <text x={L - 6} y={c + 4} className={s.tick} textAnchor="end">{cut(b.name, L - 12)}</text>
+                <line x1={sx(b.p1)} x2={sx(b.p99)} y1={c} y2={c} className={s.whisker} />
+                <line x1={sx(b.min)} x2={sx(b.max)} y1={c} y2={c} className={s.whisker} strokeOpacity={0.6} strokeDasharray="2 2" />
                 <rect x={sx(b.q1)} y={c - bh / 2} width={Math.max(1.5, sx(b.q3) - sx(b.q1))} height={bh} rx={3} fill={SERIES[0]} fillOpacity={0.25} stroke={SERIES[0]} />
                 <line x1={sx(b.med)} x2={sx(b.med)} y1={c - bh / 2} y2={c + bh / 2} stroke={SERIES[0]} strokeWidth={2} />
               </g>
@@ -206,7 +217,7 @@ export function Line({ it }: { it: ReportItem }) {
         const pts = xs.map((v, i) => [v, x.y[i]] as const).filter(([, y]) => y !== null)
         return <g key={si}>
           <path fill="none" stroke={SERIES[si % 3]} strokeWidth={2} strokeLinejoin="round" d={pts.map(([a, b], i) => `${i ? 'L' : 'M'}${sx(a)},${sy(b as number)}`).join('')} />
-          {pts.length <= 15 && pts.map(([a, b], i) => <circle key={i} cx={sx(a)} cy={sy(b as number)} r={3.5} fill={SERIES[si % 3]} stroke="#fff" strokeWidth={1.5} />)}
+          {pts.length <= 15 && pts.map(([a, b], i) => <circle key={i} cx={sx(a)} cy={sy(b as number)} r={3.5} fill={SERIES[si % 3]} className={s.dotLine} />)}
         </g>
       })}
       {hover !== null && <line x1={sx(xs[hover])} x2={sx(xs[hover])} y1={M.t} y2={M.t + IH} className={s.cross} />}
@@ -263,8 +274,8 @@ function Heatmap({ it }: { it: ReportItem }) {
   const xe = it.xedges as number[] | null, ye = it.yedges as number[] | null
   const ny = m.length, nx = m[0]?.length ?? 0
   const labeled = !!xl
-  const L = labeled ? 110 : M.l, T = M.t, B = labeled ? 74 : M.b
-  const w = W - L - M.r, h = labeled ? Math.min(300, Math.max(140, ny * 20)) : IH
+  const L = labeled ? 128 : M.l, T = M.t, B = labeled ? 96 : M.b
+  const w = W - L - M.r, h = labeled ? Math.min(440, Math.max(140, ny * 22)) : IH
   const HH = h + T + B
   const cw = w / nx, ch = h / ny
   const flat = m.flat().filter((v) => v !== null)
@@ -287,19 +298,19 @@ function Heatmap({ it }: { it: ReportItem }) {
           )))}
           {labeled && nx * ny <= 400 && m.map((row, yi) => row.map((v, xi) => (
             <text key={`t${xi}-${yi}`} x={L + (xi + 0.5) * cw} y={T + (yi + 0.5) * ch + 3} className={s.cellText} textAnchor="middle"
-              fill={Math.abs(v) / amax > 0.6 ? '#fff' : '#334155'}>{cw > 26 ? fmt(v) : ''}</text>
+              fill={Math.abs(v) / amax > 0.6 ? '#fff' : '#1d2330'}>{cw > 42 ? fmt(v) : ''}</text>
           )))}
           {labeled ? <>
-            {yl!.map((l, i) => <text key={l + i} x={L - 5} y={T + (i + 0.5) * ch + 3} className={s.tick} textAnchor="end">{l.length > 16 ? l.slice(0, 15) + '…' : l}</text>)}
+            {yl!.map((l, i) => <text key={l + i} x={L - 5} y={T + (i + 0.5) * ch + 3} className={s.tick} textAnchor="end">{cut(l, L - 12)}</text>)}
             {xl!.map((l, i) => <text key={l + i} x={0} y={0} className={s.tick} textAnchor="end"
-              transform={`translate(${L + (i + 0.5) * cw},${T + h + 6}) rotate(-50)`}>{l.length > 14 ? l.slice(0, 13) + '…' : l}</text>)}
+              transform={`translate(${L + (i + 0.5) * cw},${T + h + 6}) rotate(-50)`}>{cut(l, 108)}</text>)}
           </> : <>
-            {ticks(xe![0], xe![nx], 5).map((v) => <text key={`x${v}`} x={L + ((v - xe![0]) / (xe![nx] - xe![0])) * w} y={T + h + 14} className={s.tick} textAnchor="middle">{fmt(v)}</text>)}
+            {ticks(xe![0], xe![nx], 5).map((v) => <text key={`x${v}`} x={L + ((v - xe![0]) / (xe![nx] - xe![0])) * w} y={T + h + 16} className={s.tick} textAnchor="middle">{fmt(v)}</text>)}
             {ticks(ye![0], ye![ny], 4).map((v) => <text key={`y${v}`} x={L - 6} y={T + h - ((v - ye![0]) / (ye![ny] - ye![0])) * h + 3} className={s.tick} textAnchor="end">{fmt(v)}</text>)}
             <line x1={L} x2={L + w} y1={T + h} y2={T + h} className={s.axis} />
             {it.diag && <line x1={L} y1={T + h} x2={L + w} y2={T} className={s.diag} />}
             <text x={L + w / 2} y={HH - 3} className={s.axisLabel} textAnchor="middle">{String(it.xlabel)}</text>
-            <text x={11} y={T + h / 2} className={s.axisLabel} textAnchor="middle" transform={`rotate(-90 11 ${T + h / 2})`}>{String(it.ylabel)}</text>
+            <text x={12} y={T + h / 2} className={s.axisLabel} textAnchor="middle" transform={`rotate(-90 12 ${T + h / 2})`}>{String(it.ylabel)}</text>
           </>}
         </svg>
         {tip && <div className={s.tip} style={{ left: `${(tip.x / W) * 100}%`, top: `${(tip.y / HH) * 100}%` }}>{tip.html}</div>}
@@ -325,12 +336,12 @@ function Points({ it }: { it: ReportItem }) {
   const sy = (v: number) => M.t + IH - ((v - ylo) / (yhi - ylo || 1)) * IH
   const cmin = C ? Math.min(...C) : 0, cmax = C ? Math.max(...C) : 1
   const sel = (v: string, f: (x: string) => void) => (
-    <select className={s.sel} value={v} onChange={(e) => f(e.target.value)}>{axCols.map((c) => <option key={c}>{c}</option>)}</select>
+    <select className={`${ui.input} ${s.sel}`} value={v} onChange={(e) => f(e.target.value)}>{axCols.map((c) => <option key={c}>{c}</option>)}</select>
   )
   return (
     <Frame title={it.title} tip={null} xlabel={xc} ylabel={yc} extra={
       <div className={s.ctrl}>
-        {gnames.length > 1 && <span className={s.seg}>{gnames.map((n) => <button key={n} className={n === g ? s.on : ''} onClick={() => setG(n)}>{n}</button>)}</span>}
+        {gnames.length > 1 && <span className={ui.seg}>{gnames.map((n) => <button key={n} aria-pressed={n === g} onClick={() => setG(n)}>{n}</button>)}</span>}
         <label>横 {sel(xc, setXc)}</label><label>縦 {sel(yc, setYc)}</label>
         {gnames.length > 1 && <span className={s.hint}>軸の目盛りに注目（処理後は範囲がそろう）</span>}
       </div>}>
@@ -354,12 +365,12 @@ export function Table({ it }: { it: ReportItem }) {
   return (
     <figure className={`${s.chart} ${s.wide}`}>
       <figcaption className={s.title}>{it.title}<span className={s.count}>{rows.length} 行</span></figcaption>
-      <div className={s.tableScroll}>
-        <table className={s.table}>
-          <thead><tr>{cols.map((c, i) => <th key={c} onClick={() => setSort((x) => ({ i, asc: x?.i === i ? !x.asc : true }))}>{c}{sort?.i === i ? (sort.asc ? ' ▲' : ' ▼') : ''}</th>)}</tr></thead>
+      <div className={`${ui.scroll} ${s.tableScroll}`}>
+        <table className={ui.table}>
+          <thead><tr>{cols.map((c, i) => <th key={c} className={typeof (it.rows as unknown[][])[0]?.[i] === 'number' ? ui.num : ''} aria-sort={sort?.i === i ? (sort.asc ? 'ascending' : 'descending') : undefined}><button className={ui.sort} title="押すと並べ替え" onClick={() => setSort((x) => ({ i, asc: x?.i === i ? !x.asc : true }))}>{c}{sort?.i === i ? (sort.asc ? ' ▲' : ' ▼') : ''}</button></th>)}</tr></thead>
           <tbody>{rows.map((r, ri) => (
             <tr key={ri} className={it.highlight && r[0] === it.highlight ? s.hl : ''}>
-              {r.map((c, ci) => <td key={ci} className={typeof c === 'number' ? s.num : ''}>{fmt(c)}</td>)}
+              {r.map((c, ci) => <td key={ci} className={typeof c === 'number' ? ui.num : ''}>{fmt(c)}</td>)}
             </tr>
           ))}</tbody>
         </table>
@@ -392,17 +403,16 @@ export function ReportView({ report }: { report: Report }) {
   return (
     <div className={s.report}>
       {report.summary.length > 0 && (
-        <div className={s.summary}>{report.summary.map(([k, v]) => <div key={k} className={s.tile}><span>{k}</span><b>{fmt(v)}</b></div>)}</div>
+        <div className={s.summary}>{report.summary.map(([k, v]) => <div key={k} className={`${s.tile} ${String(v).length > 24 ? s.tileLong : ''}`}><span>{k}</span><b>{fmt(v)}</b></div>)}</div>
       )}
-      {report.notes.map((n) => <div key={n} className={s.note}>⚠ {n}</div>)}
-      {report.infos.map((n) => <div key={n} className={s.info}>ℹ {n}</div>)}
+      {report.notes.map((n) => <div key={n} className={`${ui.note} ${ui.warn}`}>! {n}</div>)}
+      {report.infos.map((n) => <div key={n} className={`${ui.note} ${ui.info}`}>{n}</div>)}
       {plain.length > 0 && <div className={s.grid}>{plain.map((it, i) => <Item key={it.title + i} it={it} />)}</div>}
       {groups.length > 0 && (
         <section className={s.groupBox}>
-          <div className={s.groupBar}>
-            <span>列ごとの詳細:</span>
-            {groups.map((x) => <button key={x} className={`${s.chip} ${x === cur ? s.chipOn : ''}`} onClick={() => setG(x)}>{x}</button>)}
-          </div>
+          <label className={ui.row}><b>列ごとの詳細</b>
+            <select className={ui.input} style={{ width: 'auto' }} value={cur} onChange={(e) => setG(e.target.value)}>{groups.map((x) => <option key={x}>{x}</option>)}</select>
+          </label>
           <div className={s.grid}>{grouped.map((it, i) => <Item key={it.title + i} it={it} />)}</div>
         </section>
       )}

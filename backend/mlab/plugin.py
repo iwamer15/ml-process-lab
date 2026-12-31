@@ -72,7 +72,9 @@ COLUMN_OUTPUTS = ["fit で求めた値（平均・標準偏差など）の表", 
 
 
 def P(name: str, label: str, type: str, default: Any, help: str = "", **kw) -> dict:
-    """パラメータ定義。type: number / int / bool / select / multiselect / text / path / column / columns"""
+    """パラメータ定義。type: number / int / bool / select / multiselect / text / path / column / columns
+
+    kw: min / max / step / options。ふだん変えない設定は advanced=True（画面の「詳しい設定」に折りたたむ）"""
     return {"name": name, "label": label, "type": type, "default": default, "help": help, **kw}
 
 
